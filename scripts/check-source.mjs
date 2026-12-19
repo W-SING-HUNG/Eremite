@@ -17,14 +17,18 @@ const denied = [
   /\b[A-Z]:[\\/]+Users[\\/]+[^\s]+|\/(?:Users|home)\/(?!runner(?:\/|\b))[^\s]+/iu,
   /(?:Co-authored-by|Signed-off-by):\s+.+@/iu,
 ];
+export function isGitHubPrivacyEmail(address) {
+  return /^(?:[^@\s<>]+@users\.noreply\.github\.com|noreply@github\.com)$/iu.test(address);
+}
+
 export function inspect(name, data) {
   const scan = (where, text, options = {}) => {
     const findings = [];
     const normalized = text.normalize('NFKC');
     if (denied.some(rule => rule.test(normalized))) findings.push({location:where,rule:'credential-or-path'});
     if (!options.thirdPartyAttribution && !/(?:^|\/)(?:LICENSE(?:\.[^/]+)?|NOTICE|THIRD-PARTY-NOTICES(?:\.md)?)$/iu.test(where)) {
-      for (const item of normalized.matchAll(/\b[\w.%+-]+@([\w.-]+\.[a-z]{2,})\b/giu)) {
-        if (!/(?:^|\.)(?:example\.(?:com|org|net)|invalid|test|users\.noreply\.github\.com)$/iu.test(item[1])) {
+      for (const item of normalized.matchAll(/(?<![\w.%+-])[\w.%+-]+@([\w.-]+\.[a-z]{2,})\b/giu)) {
+        if (!isGitHubPrivacyEmail(item[0]) && !/(?:^|\.)(?:example\.(?:com|org|net)|invalid|test)$/iu.test(item[1])) {
           findings.push({location:where,rule:'contact'}); break;
         }
       }

@@ -3,9 +3,8 @@ import { readFileSync, lstatSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { inspect } from "./check-source.mjs";
+import { inspect, isGitHubPrivacyEmail } from "./check-source.mjs";
 
-const commitPrivacyEmail = value => /^[^@\s]+@users\.noreply\.github\.com$/iu.test(value) || /^noreply@github\.com$/iu.test(value);
 const scanPublicBytes = (name, bytes) => inspect(name, bytes);
 const scanPublicText = (name, text) => inspect(name, Buffer.from(text, "utf8"));
 export function checkPublicExposure({ cwd = process.cwd(), staged = false, textFiles = [], extraFiles = [], includeUntracked = false, checkIdentity = false, base, head = "HEAD" } = {}) {
@@ -27,7 +26,7 @@ export function checkPublicExposure({ cwd = process.cwd(), staged = false, textF
       const identity = git("var", "GIT_" + role + "_IDENT").toString("utf8");
       findings.push(...scanPublicText("proposed " + role.toLowerCase() + " identity", identity));
       const email = /<([^>]+)>/u.exec(identity)?.[1];
-      if (!email || !commitPrivacyEmail(email)) findings.push({ location: "proposed identity", line: 1, rule: "commit-identity", role: role.toLowerCase() });
+      if (!email || !isGitHubPrivacyEmail(email)) findings.push({ location: "proposed identity", line: 1, rule: "commit-identity", role: role.toLowerCase() });
     }
   }
   if (base) {
@@ -42,7 +41,7 @@ export function checkPublicExposure({ cwd = process.cwd(), staged = false, textF
       const location = "new commit identity " + sha.slice(0, 12);
       findings.push(...scanPublicText(location, `${identity[0]} <${identity[1]}>\n${identity[2]} <${identity[3]}>`));
       for (const [role, email] of [["author", identity[1]], ["committer", identity[3]]]) {
-        if (!email || !commitPrivacyEmail(email)) findings.push({ location, line: 1, rule: "commit-identity", role });
+        if (!email || !isGitHubPrivacyEmail(email)) findings.push({ location, line: 1, rule: "commit-identity", role });
       }
     }
   }

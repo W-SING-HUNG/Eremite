@@ -15,6 +15,8 @@ import type { AIDraftWriteToolAdapter, AIReadOnlyToolAdapter, AIUpdateProposalTo
 import type { AIToolRunProposalAdapter } from '@/modules/ai/tools';
 import { AIToolExecutionError } from '@/modules/ai/tools';
 import { proposeAskEremiteToolRun, proposeToolRunInputSchema, AskEremiteToolRunError } from '@/app/_services/ask-eremite-tool-runs';
+import { createDocumentReadSession, getContentInputSchema } from '@/app/_services/ask-eremite-documents';
+import type { AIDocumentGrant } from '@/modules/ai/document-contracts';
 
 const idSchema = z.string().uuid();
 const querySchema = z.string().trim().min(1).max(500);
@@ -23,18 +25,22 @@ export class AskEremiteContextError extends Error {
   constructor() { super('ai_context_unavailable'); }
 }
 
-export function createAskEremiteHost(): AIChatHost {
+export function createAskEremiteHost(documentRead?: AIDocumentGrant): AIChatHost {
   const budget = { remaining: 24_000, executions: 20, draftWrites: 3, updateProposals: 3 };
   const adapters: readonly AIReadOnlyToolAdapter<any, unknown>[] = [searchContent, getContent, getProject, listProjectActions];
+  const documentSession = documentRead ? createDocumentReadSession(documentRead, budget) : null;
+  const tools = [...adapters.map(adapter => budgeted(adapter, budget)), budgetedDraftWrite(createActionDraft, budget), budgetedUpdateProposal(proposeActionUpdate, budget), budgetedToolRunProposal(proposeToolRun, budget)];
   return Object.freeze({
+    ...(documentSession ? { documentReadOnly: true, onDocumentInput: documentSession.onDocumentInput } : {}),
     async resolveContext(target: AIContextTarget, options?: AIContextBuildOptions) {
-      const result = await resolveContext(target, options);
+      options?.abortSignal?.throwIfAborted();
+      const result = documentSession ? documentSession.resolveContext(target) : await resolveContext(target, options);
       const localNow = new Date();
       const prompt = `Host local date: ${localNow.toLocaleDateString('sv-SE')} (${new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(localNow)}).\n${result.prompt}`;
       budget.remaining = Math.max(0, budget.remaining - prompt.length);
       return { ...result, prompt };
     },
-    tools: Object.freeze([...adapters.map(adapter => budgeted(adapter, budget)), budgetedDraftWrite(createActionDraft, budget), budgetedUpdateProposal(proposeActionUpdate, budget), budgetedToolRunProposal(proposeToolRun, budget)]),
+    tools: Object.freeze(documentSession ? tools.map(adapter => ({ ...adapter, execute: adapter.definition.name === 'get_content' ? documentSession.execute : documentSession.deny })) : tools),
   });
 }
 
@@ -73,12 +79,13 @@ const searchContent: AIReadOnlyToolAdapter<{ query: string; limit?: number }, un
   },
 };
 
-const getContent: AIReadOnlyToolAdapter<{ id: string }, unknown> = {
+const getContent: AIReadOnlyToolAdapter<import('zod').infer<typeof getContentInputSchema>, unknown> = {
   access: 'read',
-  definition: { name: 'get_content', description: 'Read one available Eremite Content item. Text is bounded; binary bytes are never provided. For convertible files, returns exact Host-approved availableFileConversions IDs and target formats; use these IDs when proposing conversion.', inputSchema: z.object({ id: idSchema }).strict() },
+  definition: { name: 'get_content', description: 'Read one available Eremite Content item. Text is bounded; binary bytes are never provided. For convertible files, returns exact Host-approved availableFileConversions IDs and target formats; use these IDs when proposing conversion. For an explicitly Host-authorized PDF/DOCX request, document={} reads one bounded window; document.cursor continues it. All other tools are denied during that request. Never claim unread text was read.', inputSchema: getContentInputSchema },
   async execute(input, context) {
     context?.abortSignal?.throwIfAborted();
     const parsed = this.definition.inputSchema.parse(input);
+    if (parsed.document) throw new AIToolExecutionError('ai_tool_host_rejected');
     const item = await getContentForAI(parsed.id);
     context?.abortSignal?.throwIfAborted();
     if (!item) throw new AskEremiteContextError();

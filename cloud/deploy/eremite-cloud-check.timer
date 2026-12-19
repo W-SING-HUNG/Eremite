@@ -1,0 +1,12 @@
+[Unit]
+Description=Schedule Eremite Cloud full repository read-data verification
+
+[Timer]
+OnCalendar=Sun *-*-* 03:20:00 UTC
+Persistent=true
+RandomizedDelaySec=2m
+AccuracySec=1m
+Unit=eremite-cloud-check.service
+
+[Install]
+WantedBy=timers.target

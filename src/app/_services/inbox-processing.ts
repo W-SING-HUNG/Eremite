@@ -1,5 +1,6 @@
 import { acceptDraftAction, actionHasContentItem, createAction, type ActionPriority } from "@/modules/actions/service";
 import { markContentProcessed } from "@/modules/inbox/service";
+import { finishNewAction, finishLinkedDraft } from "./inbox-outcomes.mjs";
 import { withUnitOfWork } from "@/platform/db/database";
 
 export class InboxProcessingError extends Error {
@@ -23,18 +24,17 @@ export function processContentWithNewAction(input: {
   dueDate?: string | null;
   projectId: string | null;
 }) {
-  return withUnitOfWork((uow) => {
-    const actionId = createAction({
+  return withUnitOfWork((uow) => finishNewAction(
+    () => createAction({
       title: input.title,
       priority: input.priority,
       dueDate: input.dueDate ?? undefined,
       projectId: input.projectId,
       status: "active",
       contentItemIds: [input.contentId],
-    });
-    const contentRevision = markContentProcessed(uow, { id: input.contentId, expectedRevision: input.expectedContentRevision });
-    return { actionId, contentRevision };
-  });
+    }),
+    () => markContentProcessed(uow, { id: input.contentId, expectedRevision: input.expectedContentRevision }),
+  ));
 }
 
 export function processContentWithAcceptedDraft(input: {
@@ -43,10 +43,11 @@ export function processContentWithAcceptedDraft(input: {
   actionId: string;
   expectedActionRevision: number;
 }) {
-  return withUnitOfWork((uow) => {
-    if (!actionHasContentItem(input.actionId, input.contentId)) throw new InboxProcessingError("action_not_linked");
-    const actionRevision = acceptDraftAction(input.actionId, input.expectedActionRevision);
-    const contentRevision = markContentProcessed(uow, { id: input.contentId, expectedRevision: input.expectedContentRevision });
-    return { actionRevision, contentRevision };
-  });
+  return withUnitOfWork((uow) => finishLinkedDraft(
+    () => {
+      if (!actionHasContentItem(input.actionId, input.contentId)) throw new InboxProcessingError("action_not_linked");
+      return acceptDraftAction(input.actionId, input.expectedActionRevision);
+    },
+    () => markContentProcessed(uow, { id: input.contentId, expectedRevision: input.expectedContentRevision }),
+  ));
 }

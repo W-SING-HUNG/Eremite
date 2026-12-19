@@ -1,3 +1,4 @@
+import './require-isolated-playwright.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { File } from 'node:buffer';
@@ -6,9 +7,9 @@ import path from 'node:path';
 import { startAIChatFixture } from './ai-chat-http-fixture.mjs';
 import { imageFixtures } from './viewer-fixtures.mjs';
 
-// Supplemental production-browser gate. Uses an external Playwright installation,
-// a disposable local Provider and data beneath the caller's isolated TEMP.
-// Never included in mandatory verify/CI; see the dated UI evidence for invocation.
+// This browser suite uses an external Playwright installation.
+// The provider is local and the fixture writes to the temporary
+// directory selected by the caller.
 const baseline = process.argv.includes('--baseline');
 const evidenceRoot = process.env.EREMITE_UI_EVIDENCE_DIR;
 if (!evidenceRoot || !process.env.EREMITE_DATA_DIR || !process.env.EREMITE_TOOL_WORKSPACE_DIR) throw new Error('Isolated QA directories are required');
@@ -25,7 +26,7 @@ try {
   const projects = await import('@/modules/projects/service');
   const db = (await import('@/platform/db/database')).db();
   db.prepare('UPDATE projects SET name = ?, name_key = ?, description = ? WHERE id = ?').run('个人知识库', '个人知识库', '把资料、行动与灵感连在一起', entities.projectId);
-  db.prepare('UPDATE content_items SET title = ? WHERE id = ?').run('Local-first 工作流 · 参考资料', entities.contentId);
+  db.prepare('UPDATE content_items SET title = ? WHERE id = ?').run('摄影课程 · 参考资料', entities.contentId);
   projects.createProject({ name: '产品研究', description: '从观察到可执行的想法' });
   projects.createProject({ name: '阅读与灵感', description: '留下值得回看的片段' });
   for (const [title, url] of [

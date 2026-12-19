@@ -68,7 +68,7 @@ try {
   const sourcePdf = inbox.getFileAssetForViewing(pdfId);
   const extracted = await retryWithRealEngine("core.pdf-tools", { operation: "pdf.extract", contentItemIds: [pdfId], pageSelector: "3,1", folderId: destinationFolder });
   const installed = await resolveInstalledPdfTools(true);
-  assert.equal(extracted.supplier.qpdfVersion, "12.4.0");
+  assert.equal(extracted.supplier.qpdfVersion, "12.4.3");
   assert.deepEqual(pdfSignatures(installed.qpdfPath, managedFilePath(inbox.getFileAssetForViewing(extracted.outputs[0].contentId).storageKey)), ["400x500@0", "200x300@0"]);
   assert.equal(extracted.outputs[0].pageCount, 2);
   assert.deepEqual(inbox.getFileAssetForViewing(pdfId), sourcePdf);

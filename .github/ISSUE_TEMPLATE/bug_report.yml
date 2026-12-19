@@ -1,72 +1,44 @@
-name: Bug report or usage question
-description: Report a reproducible problem or ask about supported usage.
-title: ""
+name: 问题反馈 · Bug report
+description: 描述使用中遇到的问题，或咨询功能用法。
 body:
   - type: markdown
     attributes:
       value: |
-        This issue is public. Never include secrets, API keys, credentials, real databases, private documents or unsanitized files/logs.
-        For security vulnerabilities, use [Private Vulnerability Reporting](https://github.com/W-SING-HUNG/Eremite/security/advisories/new).
-        Use synthetic test data. For a usage question, describe the steps you tried and the result you need.
+        请使用示例资料说明问题。账号安全或数据访问问题可通过[私密渠道](https://github.com/W-SING-HUNG/Eremite/security/advisories/new)报告。
   - type: input
     id: version
     attributes:
-      label: Version / commit
-      description: Include the application or Supplier version and commit when available.
+      label: Eremite 版本或源码标识
     validations:
       required: true
   - type: input
-    id: os
+    id: platform
     attributes:
-      label: OS
-      description: Include Windows version and architecture.
+      label: 系统与浏览器版本
+      description: 请注明使用 Windows 客户端、网页还是手机浏览器。
     validations:
       required: true
   - type: input
-    id: node
+    id: runtime
     attributes:
-      label: Node.js version
-      description: Output of node --version.
-    validations:
-      required: true
-  - type: input
-    id: engines
-    attributes:
-      label: External engine versions
-      description: If relevant, include Pandoc, LibreOffice or qpdf versions and the Supplier version used by Host.
+      label: 运行环境
+      description: 如使用自托管服务或文件工具，请附上 Node.js 及相关引擎的版本。
   - type: textarea
-    id: reproduction
+    id: steps
     attributes:
-      label: Reproduction / steps tried
-      description: Give the smallest reproducible example using synthetic data.
+      label: 操作步骤
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: Expected behavior
+      label: 预期结果
     validations:
       required: true
   - type: textarea
-    id: actual
+    id: result
     attributes:
-      label: Actual behavior
+      label: 实际结果
+      description: 如需附图或提供日志，请先移除个人信息、文件内容和访问凭据。
     validations:
       required: true
-  - type: textarea
-    id: logs
-    attributes:
-      label: Sanitized logs
-      description: Remove secrets, private paths and document contents. If no logs are available, state that.
-      render: text
-    validations:
-      required: true
-  - type: checkboxes
-    id: privacy
-    attributes:
-      label: Public report safety
-      options:
-        - label: I used synthetic data and removed secrets and sensitive information from this report.
-          required: true
-        - label: This report does not disclose a security vulnerability.
-          required: true

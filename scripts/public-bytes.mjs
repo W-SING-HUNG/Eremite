@@ -13,18 +13,22 @@ const looksLikeTar = bytes => {
 };
 const safeName = name => name && !name.includes("\0") && !name.includes("\\")
   && !path.posix.isAbsolute(name) && !/^[a-z]:/iu.test(name) && !name.split("/").includes("..");
-const privateName = name => /(?:^|[!/])(?:\.git|\.qa|\.codex|\.agents|\.workbuddy|data|coverage|\.next(?:-dev)?)(?:\/|$)/iu.test(name)
-  || /(?:^|[!/])docs\/(?:internal|evidence)\//iu.test(name)
+const repositoryFiles = new Set([
+  '.github/workflows/ci.yml', '.github/pull_request_template.md', '.github/ISSUE_TEMPLATE/config.yml',
+  '.github/ISSUE_TEMPLATE/bug_report.yml', '.githooks/pre-commit', '.githooks/commit-msg',
+]);
+const privateName = name => /(?:^|[!/])(?:\.(?!rels$|gitignore$|gitattributes$)[\w-]+|data|coverage|credentials|backups)(?:\/|$)/iu.test(name)
+  || /(?:^|[!/])docs\/(?!media\/)[^/]+\//iu.test(name)
   || /(?:^|[!/])\.env(?:\.(?!example$)[^/]*)?$/iu.test(name)
-  || /\.(?:sqlite(?:-wal|-shm)?|db|log|tsbuildinfo)$/iu.test(name)
-  || /(?:^|[!/])PROJECT-STATE\.md$/u.test(name);
+  || /\.(?:sqlite(?:-wal|-shm)?|db|log|tsbuildinfo|pfx|pem|key)$/iu.test(name)
+  || /(?:^|[!/])[\w-]+-state\.md$/iu.test(name);
 
 export function inspectPublicBytes(location, bytes, scanText, findings = [], state = { bytes: 0, entries: 0 }, depth = 0) {
   const add = rule => findings.push({ location, line: 1, rule });
   if (depth > 5 || bytes.length > MAX_BYTES || (state.bytes += bytes.length) > MAX_TOTAL || ++state.entries > MAX_ENTRIES) {
     add("inspection-limit"); return findings;
   }
-  if (privateName(location)) add("private-or-generated-file");
+  if (privateName(location) && (depth !== 0 || !repositoryFiles.has(location))) add("private-or-generated-file");
   if (!location.includes("!") && location.startsWith("node_modules/")) add("private-or-generated-file");
   if (/^(?:377abcaf271c|526172211a07|425a68|fd377a585a00|28b52ffd)/u.test(bytes.subarray(0, 8).toString("hex"))) add("unsupported-or-invalid-archive");
   if (bytes.subarray(0, 16).toString("ascii") === "SQLite format 3\0") add("database-payload");

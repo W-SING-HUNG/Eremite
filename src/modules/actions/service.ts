@@ -1,7 +1,8 @@
+import { actionReferenceKey } from "@/modules/actions/rules.mjs";
+import { ActionContextError, cleanActionTitle, validateActionPriority, normalizeDueDate, assertAvailableActionContent, inferActionProjectId, assertActionStatusMutable, assertDraftAction, assertDraftContentLimit } from "./rules.mjs";
 import { all, assertUnitOfWork, one, run, transaction, type UnitOfWork } from "@/platform/db/database";
 import { getAvailableContentItemSummary } from "@/modules/inbox/service";
 import { now, uuidv7 } from "@/platform/shared/ids";
-import { normalizeKey } from "@/platform/shared/normalization";
 import { assertProjectAcceptsMembers, getProject } from "@/modules/projects/service";
 import { decodeCursor, encodeCursor, pageLimit } from "@/platform/shared/pagination";
 
@@ -12,12 +13,7 @@ export type ActionContentLink = { action_id: string; content_item_id: string };
 export type DraftActionForContentItem = Pick<ActionItem, "id" | "title" | "priority" | "due_date" | "project_id" | "revision"> & { content_item_id: string };
 export type ActionDraftArtifact = Pick<ActionItem, "id" | "title" | "status" | "priority" | "due_date" | "project_id" | "trashed_at" | "revision"> & { contentItemIds: string[] };
 
-export class ActionContextError extends Error {
-  constructor(public readonly code: "invalid_title" | "invalid_priority" | "invalid_due_date" | "content_unavailable" | "too_many_content_items" | "not_found" | "draft_confirmation_required" | "not_draft" | "action_not_active") {
-    super(code);
-    this.name = "ActionContextError";
-  }
-}
+export { ActionContextError } from "./rules.mjs";
 
 export function listActions(status?: ActionStatus) {
   return all<ActionItem>(
@@ -97,13 +93,7 @@ export function listActiveActionReferenceMatches(reference: string) {
   ).filter(action => actionReferenceKey(action.title) === key);
 }
 
-export function actionReferenceKey(title: string) {
-  let value = title.normalize('NFKC').trim();
-  for (const [open, close] of [['“', '”'], ['‘', '’'], ['《', '》'], ['"', '"'], ["'", "'"]]) {
-    if (value.startsWith(open) && value.endsWith(close)) { value = value.slice(open.length, value.length - close.length).trim(); break; }
-  }
-  return normalizeKey(value);
-}
+export { actionReferenceKey } from "@/modules/actions/rules.mjs";
 
 export function listProjectActionsPage(projectId: string, input: { cursor?: string; limit?: number } = {}) {
   const cursor = decodeCursor(input.cursor); const limit = pageLimit(input.limit);
@@ -163,15 +153,13 @@ export function listDraftActionsForContentItems(contentItemIds: string[]) {
 }
 
 export function createAction(input: { title: string; priority: ActionPriority; dueDate?: string; status?: ActionStatus; contentItemIds?: string[]; projectId?: string | null }) {
-  const title = input.title.normalize("NFKC").trim();
-  if (!title) throw new ActionContextError("invalid_title");
-  if (!(["low", "normal", "high"] as const).includes(input.priority)) throw new ActionContextError("invalid_priority");
+  const title = cleanActionTitle(input.title);
+  validateActionPriority(input.priority);
   const dueDate = normalizeDueDate(input.dueDate);
   const contentItemIds = [...new Set(input.contentItemIds ?? [])];
   const content = contentItemIds.map((contentItemId) => getAvailableContentItemSummary(contentItemId));
-  if (content.some((item) => !item)) throw new ActionContextError("content_unavailable");
-  const inferredProjectId = content.length > 0 && content.every((item) => item?.project_id === content[0]?.project_id) ? content[0]?.project_id ?? null : null;
-  const projectId = input.projectId === undefined ? inferredProjectId : input.projectId;
+  assertAvailableActionContent(content);
+  const projectId = inferActionProjectId(content, input.projectId);
   assertProjectAcceptsMembers(projectId);
   const timestamp = now();
   const id = uuidv7();
@@ -189,7 +177,7 @@ export function createDraftAction(
 ) {
   assertUnitOfWork(uow);
   const contentItemIds = [...new Set(input.contentItemIds ?? [])];
-  if (contentItemIds.length > 10) throw new ActionContextError("too_many_content_items");
+  assertDraftContentLimit(contentItemIds);
   const actionId = createAction({ ...input, contentItemIds, status: "draft" });
   const action = getAction(actionId);
   if (!action) throw new ActionContextError("not_found");
@@ -239,13 +227,13 @@ export function createDraftActionsBatch(
 
 /** Public action write contract. It validates the referenced inbox item first. */
 export function linkContentItem(actionId: string, contentItemId: string) {
-  if (!getAvailableContentItemSummary(contentItemId)) throw new ActionContextError("content_unavailable");
+  assertAvailableActionContent([getAvailableContentItemSummary(contentItemId)]);
   run("INSERT OR IGNORE INTO action_content_items (action_id, content_item_id, created_at) VALUES (?, ?, ?)", actionId, contentItemId, now());
 }
 
 export function updateActionStatus(id: string, status: ActionStatus, expectedRevision: number) {
   const current = actionStatusMutationState(id, expectedRevision);
-  if (current.status === "draft") throw new ActionContextError("draft_confirmation_required");
+  assertActionStatusMutable(current.status);
   const result = run(
     "UPDATE actions SET status = ?, completed_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ? AND trashed_at IS NULL AND status <> 'draft'",
     status, status === "done" ? now() : null, now(), id, expectedRevision,
@@ -281,7 +269,7 @@ export function applyControlledActionUpdate(input: {
 /** Explicit user-confirmation command. Drafts may become active only here. */
 export function acceptDraftAction(id: string, expectedRevision: number) {
   const current = actionStatusMutationState(id, expectedRevision);
-  if (current.status !== "draft") throw new ActionContextError("not_draft");
+  assertDraftAction(current.status);
   const result = run(
     "UPDATE actions SET status = 'active', completed_at = NULL, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ? AND trashed_at IS NULL AND status = 'draft'",
     now(), id, expectedRevision,
@@ -293,7 +281,7 @@ export function acceptDraftAction(id: string, expectedRevision: number) {
 /** Recoverable rejection contract. Drafts are moved to Trash and never hard-deleted. */
 export function rejectDraftAction(id: string, expectedRevision: number) {
   const current = actionStatusMutationState(id, expectedRevision);
-  if (current.status !== "draft") throw new ActionContextError("not_draft");
+  assertDraftAction(current.status);
   const result = run(
     "UPDATE actions SET trashed_at = ?, revision = revision + 1, updated_at = ? WHERE id = ? AND revision = ? AND trashed_at IS NULL AND status = 'draft'",
     now(), now(), id, expectedRevision,
@@ -314,9 +302,8 @@ export function getActionDraftArtifact(id: string): ActionDraftArtifact | undefi
 }
 
 export function updateActionDetails(input: { id: string; title: string; priority: ActionPriority; dueDate?: string | null; projectId: string | null; expectedRevision: number }) {
-  const title = input.title.normalize("NFKC").trim();
-  if (!title) throw new ActionContextError("invalid_title");
-  if (!(["low", "normal", "high"] as const).includes(input.priority)) throw new ActionContextError("invalid_priority");
+  const title = cleanActionTitle(input.title);
+  validateActionPriority(input.priority);
   const dueDate = normalizeDueDate(input.dueDate);
   assertProjectAcceptsMembers(input.projectId);
   const result = run(
@@ -330,7 +317,7 @@ export function updateActionDetails(input: { id: string; title: string; priority
 export function replaceActionContentItems(input: { id: string; contentItemIds: string[]; expectedRevision: number }) {
   const contentItemIds = [...new Set(input.contentItemIds)];
   const content = contentItemIds.map((contentItemId) => getAvailableContentItemSummary(contentItemId));
-  if (content.some((item) => !item)) throw new ActionContextError("content_unavailable");
+  assertAvailableActionContent(content);
   return transaction(() => {
     const action = one<Pick<ActionItem, "id">>("SELECT id FROM actions WHERE id = ? AND revision = ? AND trashed_at IS NULL", input.id, input.expectedRevision);
     if (!action) throw new Error("action_revision_conflict");
@@ -386,18 +373,6 @@ export function countProjectActions(projectId: string) {
 
 export function hasActionForContentItem(contentItemId: string) {
   return Boolean(one<{ action_id: string }>("SELECT action_id FROM action_content_items WHERE content_item_id = ? LIMIT 1", contentItemId));
-}
-
-function normalizeDueDate(value?: string | null) {
-  const dueDate = value?.trim() ?? "";
-  if (!dueDate) return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(dueDate);
-  if (!match) throw new ActionContextError("invalid_due_date");
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  if (date.getFullYear() !== Number(match[1]) || date.getMonth() !== Number(match[2]) - 1 || date.getDate() !== Number(match[3])) {
-    throw new ActionContextError("invalid_due_date");
-  }
-  return dueDate;
 }
 
 function actionStatusMutationState(id: string, expectedRevision: number) {

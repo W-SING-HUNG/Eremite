@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isLocalRequest } from "@/platform/http/local-request";
 import { isAuthorized } from "@/platform/auth/service";
 import { getAISettings, resolveCandidateAIConfig, revertAISettings, saveAISettings } from "@/modules/ai/provider-settings.server";
 import { testAIProviderConnection } from "@/modules/ai/provider-probe.server";
@@ -24,13 +25,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   if (!(await isAuthorized())) return json({ code: "unauthorized" }, 401);
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  try {
-    const source = origin ? new URL(origin) : null;
-    const protocol = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
-    if (!source || source.host !== host || source.protocol !== `${protocol}:`) return json({ code: "invalid_origin" }, 403);
-  } catch { return json({ code: "invalid_origin" }, 403); }
+  if (!isLocalRequest(request.headers, true)) return json({ code: "invalid_origin" }, 403);
   if (!request.headers.get("content-type")?.startsWith("application/json")) return json({ code: "ai_invalid_input" }, 415);
   try {
     const parsed = command.safeParse(await readBoundedJSON(request));

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { MessageCircle } from "lucide-react";
 import { Button } from "@/app/_components/ui/button";
 import { ControlField, Field, TextInput } from "@/app/_components/ui/field";
 import { Notice } from "@/app/_components/ui/surface";
@@ -42,7 +43,7 @@ export function AISettings() {
       });
       if (!response.ok) {
         const value = await response.json() as { code?: string };
-        if (value.code === "ai_api_key_missing") throw new Error("请明确输入新的 API Key。已有环境变量密钥不会复制到应用设置。");
+        if (value.code === "ai_api_key_missing") throw new Error("请明确输入 API Key。更改 Base URL 时必须重新输入；环境变量密钥不会复制到应用设置。");
         if (value.code === "ai_base_url_invalid") throw new Error("Base URL 无效。请使用 HTTPS，或仅对本机地址使用 HTTP。");
         if (value.code === "ai_model_missing") throw new Error("请输入有效的 Model ID。");
         throw new Error("操作失败。原有有效配置不会与新配置混用。");
@@ -64,7 +65,7 @@ export function AISettings() {
   };
 
   return <section className="ai-settings-page" aria-labelledby="settings-heading">
-    <header className="workspace-toolbar"><div><h1 id="settings-heading">设置</h1><p>AI Provider</p></div></header>
+    <header className="workspace-toolbar"><div><h1 id="settings-heading">设置</h1><p>AI Provider</p></div><button className="quiet-button settings-ask" type="button" onClick={() => window.dispatchEvent(new Event("eremite:open-ask"))}><MessageCircle size={16} />Ask Eremite</button></header>
     <div className="ai-settings-card">
       <h2>AI Provider</h2>
       <p>配置 Eremite Host 使用的 OpenAI-compatible Provider。</p>
@@ -76,7 +77,7 @@ export function AISettings() {
       <div className="ai-settings-fields">
         <ControlField label="Provider"><span className="ai-settings-provider-value">OpenAI-compatible</span></ControlField>
         <Field label="Base URL">{({ controlId }) => <TextInput id={controlId} type="url" autoComplete="off" value={baseURL} onChange={event => { setBaseURL(event.target.value); setProbe(null); setMessage(""); }} placeholder="https://api.example.com/v1" maxLength={2048} />}</Field>
-        <Field label="API Key" description="已保存的 Key 不会回显。输入新 Key 可更换；首次从环境变量切换时必须输入。">{({ controlId, descriptionId }) => <TextInput id={controlId} aria-describedby={descriptionId} type="password" autoComplete="new-password" value={apiKey} onChange={event => { setApiKey(event.target.value); setProbe(null); setMessage(""); }} placeholder={settings?.source === "app" && settings.hasApiKey ? "留空以保留已保存的 Key" : "输入新的 API Key"} maxLength={2560} />}</Field>
+        <Field label="API Key" description="已保存的 Key 不会回显。Base URL 不变时可留空保留；更改地址或首次配置时必须重新输入 Key。">{({ controlId, descriptionId }) => <TextInput id={controlId} aria-describedby={descriptionId} type="password" autoComplete="new-password" value={apiKey} onChange={event => { setApiKey(event.target.value); setProbe(null); setMessage(""); }} placeholder={settings?.source === "app" && settings.hasApiKey ? "仅地址不变时可留空保留 Key" : "输入新的 API Key"} maxLength={2560} />}</Field>
         <Field label="Model ID">{({ controlId }) => <TextInput id={controlId} value={model} onChange={event => { setModel(event.target.value); setProbe(null); setMessage(""); }} placeholder="model-id" maxLength={256} />}</Field>
       </div>
       <div className="ai-settings-actions">

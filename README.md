@@ -1,144 +1,188 @@
-<div align="center">
+<p align="center">
+  <img src="docs/media/eremite.svg" width="100%" alt="Eremite">
+</p>
 
-# Eremite
+<h1 align="center">从资料到下一步行动</h1>
 
-**把资料、知识与下一步行动，放在同一个本地工作台。**
+<p align="center">
+  Eremite 是一个跨设备的私人工作区。把文件、链接和待办放在一起，从行动清单随时回到原文。
+</p>
 
-*A local-first workspace for files, knowledge, and action.*
+<p align="center">
+  <a href="#工作区导览">导览</a> · <a href="#设计与实现">设计与实现</a> · <a href="#快速开始">快速开始</a> · <a href="README.en.md">English</a>
+</p>
 
-[![Latest release](https://img.shields.io/github/v/release/W-SING-HUNG/Eremite?style=flat-square&label=release)](https://github.com/W-SING-HUNG/Eremite/releases/latest)
-[![CI](https://github.com/W-SING-HUNG/Eremite/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/W-SING-HUNG/Eremite/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-2563eb?style=flat-square)](LICENSE)
-[![Platform: Windows x64](https://img.shields.io/badge/platform-Windows%20x64-64748b?style=flat-square)](#运行环境)
+<img src="cloud/web/eremite-product-hero.webp" width="100%" alt="桌面资料库中的摄影笔记、课程表、器材清单和参考链接">
 
-[功能概览](#功能概览) · [快速开始](#快速开始) · [设计原则](#设计原则) · [文档](#文档与资源) · [v1.7.0 发行说明](https://github.com/W-SING-HUNG/Eremite/releases/tag/v1.7.0)
+<p align="center"><sub>Windows　 /　 网页　 /　 手机浏览器</sub></p>
 
-</div>
+## 工作区导览
 
-## 概览
+**周六清晨，从三个角度拍摄同一栋建筑，分别记录顺光、侧光和逆光的效果。** 这是摄影课上的一道练习。构图示例在网页里，老师的讲解记在笔记里，出发前还要核对器材清单。
 
-Eremite 是一款面向个人的 **local-first 数字资料与行动管理应用**。它把文件、网页链接、项目、标签和待办行动连接起来，让收集、整理、阅读、处理和回顾发生在同一个工作空间。
+在 Eremite 里，可以从三个地方开始。准备上课时打开资料库，安排本周练习时进入专案，到了现场直接查看行动台。三个入口指向同一组资料。
 
-**资料由你在本机保管，文件操作由你发起，AI 按需启用。** 从收集到行动，保留清晰的来源与历史。
+### 01　找到那份笔记
 
-> **收集内容 → 组织上下文 → 阅读与检索 → 转换文件或规划行动 → 保留历史**
+上课时先保存网页链接，课后再把课程表和笔记放进资料库。还没决定归档位置的文件，可以留在「未归入专案」，之后批量整理。
 
-## 功能概览
+按 <kbd>Ctrl</kbd> + <kbd>K</kbd>，输入「摄影」。同一个面板里可以打开《摄影笔记》、进入「摄影课程」专案，或直接跳到「整理建筑摄影作品集」这项行动。
 
-- **收集与整理**：保存文件和链接；通过 Projects、Folders 与 Tags 建立结构；集中处理待整理资料，通过回收站恢复已移入其中的对象。
-- **搜索与阅读**：检索资料、行动、项目、文件夹及工具运行记录；在内置 Viewer 中查看 PDF、图片、TXT、Markdown、DOCX、ZIP 目录及浏览器支持的视频。
-- **行动管理**：创建和管理 Actions，设置优先级、到期日与状态，并关联来源资料。
-- **本地文件处理**：通过 File Converter 执行 18 条受控转换；使用 PDF Tools 合并、拆分、提取、旋转和重排页面。
-- **可选 AI 辅助**：在 Ask Eremite 中基于获准读取的上下文提问，提出待确认的行动草稿、行动更新或文件工具运行建议。
+<img src="docs/media/desktop-commands.png" width="100%" alt="搜索与跳转面板按标题列出资料、专案和行动">
 
-单文件上传上限为 **512 MiB**。DOCX 预览为近似排版，ZIP 只展示目录、不解压；TXT 与 Markdown 支持显式编辑，保存时创建新文件版本。
+<p align="center"><kbd>↑</kbd> <kbd>↓</kbd> 选择结果　　<kbd>Enter</kbd> 打开　　<kbd>Esc</kbd> 返回</p>
 
-### 为日常使用而设计
+**专案决定资料放在哪里，标签提供另一种查找方式。** 把课程讲义放进「摄影课程」，把出行计划放进「旅行准备」。给两边的参考资料都加上「建筑」标签，下次选拍摄地点时就能一起查找。
 
-- **本地优先**：SQLite、原始文件和备份保存在本机；不依赖托管服务。
-- **保留可追溯性**：文本编辑保存为新版本，转换生成新资料；符合重试条件的失败文件工具运行可创建新运行，保留原运行与来源版本。
-- **明确操作边界**：Host（应用主程序）负责授权、文件校验、隔离执行与最终保存，工具 Core 提供文件处理能力。
-- **可选而非强制的 AI**：不配置 Provider 也能正常使用资料管理、行动管理和本地文件工具。
-- **中文友好的界面**：Emerald Pulse 视觉系统采用本地字体、清晰的阅读层次，并支持减少动画效果。
+### 02　阅读原文，保留需要的版本
+
+打开《摄影笔记》，正文居中显示，左侧可以切换到器材清单或课程表，右侧显示原件的版本、格式和大小。收起「原件信息」，就能把更多空间留给正文。
+
+<img src="cloud/web/eremite-tour-viewer.webp" width="100%" alt="快速预览中的《光线与构图》，左侧是相邻文件，右侧显示当前版本 v1">
+
+在《光线与构图》中，老师建议观察光线从不同方向照过来时，建筑的纹理和轮廓如何变化。选择「保留此版本供离线使用」，就能把这份笔记带到拍摄现场。
+
+回家后，把焦距、拍摄时间和观察结果补进笔记，保存为新版本。想重新采用课堂上的写法时，恢复旧版会生成一个新版本，练习当天的记录仍可查阅。
+
+[查看文件预览与版本操作](docs/workspace.md)
+
+### 03　从专案切换到今天的行动
+
+「摄影课程」只列出与课程有关的任务。切换到行动台，旅行预订、本月书单和摄影练习就会出现在同一张待办清单上。设置优先级和截止日期，决定今天先做哪一项。
+
+<img src="cloud/web/eremite-tour-automation.webp" width="100%" alt="行动台汇总三个专案的五项待办，右侧显示各项行动关联的资料数量">
+
+给「完成本周构图练习」关联《摄影构图基础》。在现场打开这项行动，就能沿着关联资料查看示例。完成后，在「已完成」中仍可回看当时参考的内容。
+
+### 04　带着专案出门
+
+<p align="center">
+  <a href="docs/media/mobile-project-content.png"><img src="docs/media/mobile-project-content.png" width="30%" alt="手机上的摄影课程专案，列出三份参考资料"></a>
+  <a href="docs/media/mobile-project-actions.png"><img src="docs/media/mobile-project-actions.png" width="30%" alt="同一专案切换到行动，查看构图练习和作品集计划"></a>
+  <a href="cloud/web/eremite-mobile-viewer.webp"><img src="cloud/web/eremite-mobile-viewer.webp" width="30%" alt="在手机上阅读摄影笔记并保留指定版本"></a>
+</p>
+
+<p align="center"><sub>浏览专案资料　 /　 核对拍摄任务　 /　 查阅课堂笔记</sub></p>
+
+手机保留了桌面端的专案结构。底部可以切换常用页面，专案内的「资料」「行动」「自动化」始终围绕当前专案展开。
+
+第一次使用新设备时，联网登录并完成设备授权。出发前，在要带走的设备上保留所需文件。文件列表跟随账号同步，离线原件由每台设备分别选择。
+
+### 05　在资料旁提问
+
+选择一份资料，打开 **Ask Eremite**。展开「上下文与资料使用方式」，可以查看这次对话将使用哪些内容。提问时，所选上下文会发送给配置的模型服务。读取 PDF 或 Word 正文需要为本次请求单独授权。
+
+<p align="center">
+  <img src="cloud/web/eremite-ask.webp" width="410" alt="Ask Eremite 示例对话，说明怎样在手机上离线查看摄影笔记"><br>
+  <sub>示例对话　 /　 如何离线查看摄影笔记</sub>
+</p>
+
+也可以请助手把阅读内容整理成练习计划。
+
+> 根据这份笔记，为周六的建筑摄影安排三项练习。每项写明要观察的光线、拍摄位置和需要记录的参数。
+
+建议的行动先保存为草稿。核对标题、日期和关联资料，选择要执行的项目，确认后加入行动台。对话保留在「AI 对话」中，方便下次继续讨论。
+
+### 06　整理并交付作品
+
+选片结束后，打开自动化中心。把练习笔记导出为 Word 文档，把选中的照片转换为适合网页展示的图片，或从课程讲义中提取要附在作品集后的几页。
+
+<img src="docs/media/desktop-tools.png" width="100%" alt="自动化中心的行动草稿、文件格式转换器和 PDF 工具，以及可选的来源文件">
+
+| 任务 | 支持的操作 | 执行引擎 |
+| :--- | :--- | :--- |
+| 准备图片 | PNG、JPEG、WebP、AVIF 互转 | Sharp |
+| 整理笔记 | Markdown 导出 HTML 或 DOCX，HTML 转 Markdown | Pandoc |
+| 导出讲义 | DOCX、XLSX、PPTX 转 PDF | LibreOffice |
+| 编排 PDF | 合并、拆分、提取、旋转、重排页面 | qpdf |
+
+运行前核对来源版本和目标文件夹。处理完成后，从运行记录打开结果，或回到输入文件。网页和手机可以把任务交给已配置的 Windows 执行器。
+
+[查看 18 项格式转换](src/modules/automations/tools/file-converter/accepted-capabilities.json)　·　[安装文件工具](docs/tools.md)
+
+## 离线与恢复
+
+**在手机上改了练习计划，电脑上也改了同一项待办，重新联网后会怎样？**
+
+本机先保存待同步操作。重新联网时，服务端核对版本。如果两次编辑发生冲突，工作区会并列展示本机修改与服务器版本。对于支持逐字段处理的修改，可以只重新提交手机上改动的部分。
+
+| 遇到的情况 | 在哪里处理 |
+| :--- | :--- |
+| 上传途中断网 | 在「本机原件」中查看待上传文件，继续上传或下载本机副本。 |
+| 文本编辑尚未保存 | 重新打开编辑器，核对草稿后保存为新版本。 |
+| 需要更换设备 | 检查待同步数量，在「账号与安全」中导出已同步资料。 |
+| 忘记密码后需要找回旧草稿 | 保留旧加密副本并重新同步。找回原密码后，可单独导出旧副本中的本机修改。 |
+
+[了解本机备份与工作区导出的区别](docs/recovery.md)
+
+## 设计与实现
+
+Eremite 的界面围绕三种关系展开。**资料**记录内容和来源，**专案**把相关资料与行动放在一起，**行动**记录下一步要做什么。文件有独立的版本历史，因此同一份资料可以长期被引用，工具也能准确记录某次运行使用了哪一版。
+
+### 同一个工作区，三种访问方式
+
+浏览器和手机用 IndexedDB 保存本机副本。Windows 客户端使用 SQLite，并通过系统提供的 DPAPI 保护设备凭据。两端共用 React 界面和同步协议。服务端把检索所需的元数据与文件原件分开保存，上传时计算 SHA-256。
+
+- [工作区入口](cloud/web/unified-app.mjs) · [数据流图](docs/architecture.md)
+- [浏览器副本](cloud/sync/indexed-replica.mjs) · [Windows 副本](cloud/sync/sqlite-replica.mjs)
+
+### 三个值得细看的实现
+
+<details>
+<summary><b>网络中断后，怎样避免重复创建行动？</b></summary>
+
+一次操作从进入本机队列开始就带有标识。如果服务端已经保存行动，回执却在途中丢失，设备会带着原标识重试。服务端可以识别这次操作，返回相应结果。本机收到匹配的回执后再更新队列。
+
+[同步服务](cloud/sync/service.mjs) · [多设备同步测试](tests/unified-sync-http.test.mjs)
+
+</details>
+
+<details>
+<summary><b>转换失败后，怎样确认输出仍会写入正确的文件夹？</b></summary>
+
+用户可能在两次运行之间改名或移动上级文件夹。重试时，工具会重新核对目标位置。路径摘要让深层目录也能保留紧凑的校验信息。对应的测试建立了 320 层文件夹，分别检查图片转换和 PDF 处理在路径变化后的行为。
+
+[重试记录](src/modules/automations/tools/retry-snapshot.ts) · [深层目录测试](tests/tool-run-retry-deep-folders.test.mjs)
+
+</details>
+
+<details>
+<summary><b>写入文件时应用退出，重新启动后会发生什么？</b></summary>
+
+文件上传分阶段处理。暂存原件、核对内容和写入资料记录之间都有可能发生中断。文件操作日志为恢复过程提供依据。测试会在不同阶段结束写入进程，重新打开数据集，再核对文件和资料记录。
+
+[中断恢复测试](tests/cloud-files-safety.test.mjs) · [文件一致性测试](tests/cloud-files-consistency.test.mjs)
+
+</details>
 
 ## 快速开始
 
-### 运行环境
-
-| 项目 | 要求 |
-| --- | --- |
-| 操作系统 | **Windows x64** |
-| Node.js | **>=24.15.0 <25**，推荐 `24.15.0` |
-| 安装方式 | **从源码运行**，需要 Git 和 npm |
-
-当前 **v1.7.0** 为源码发行版，无 Windows 安装程序、公开托管实例或已发布的 npm 软件包。其他操作系统与 Node.js 主版本尚未验证。
-
-在 **PowerShell** 中运行以下命令，获取已发布的 `v1.7.0` 源码：
+在 Windows x64 上准备 **Node.js 24.23.0** 和 Git for Windows。在源码根目录打开 PowerShell，安装依赖并构建应用。
 
 ```powershell
-git clone --depth 1 --branch v1.7.0 https://github.com/W-SING-HUNG/Eremite.git
-cd Eremite
 npm.cmd ci
-npm.cmd run dev
-```
-
-随后访问 <http://127.0.0.1:3000>，首次启动时设置本地密码并登录。日常启动仍使用 `npm.cmd run dev`；需要更换端口时，使用 `npm.cmd run dev -- --port 3001`。
-
-构建并以生产模式在本机运行时，先停止开发服务，再执行：
-
-```powershell
+npm.cmd ci --prefix cloud --ignore-scripts
 npm.cmd run build
-npm.cmd run start
 ```
 
-开发和生产启动脚本均限制监听 `127.0.0.1`；**请勿通过公网监听、反向代理或端口转发暴露应用**。
+**体验示例工作区**　按[启动指南](docs/start.md)配置 WSL 2 和 WSLg，打开包含八条资料的示例。搜索「摄影课程」，从「行动」切换到「资料」，即可浏览上面的专案。
 
-## 文件转换与外部依赖
+**搭建个人服务**　按[部署指南](docs/deployment.md)配置 HTTPS、账号邮件与存储位置。Windows 客户端、网页和手机浏览器连接同一站点。
 
-基础的资料管理和行动管理无需安装下列文件处理引擎。使用对应转换能力时，需准备其依赖：
+## 项目指南
 
-| 能力 | 依赖与边界 |
-| --- | --- |
-| 图片格式转换 | PNG、JPEG、WebP、AVIF 之间的 12 条转换，由 Sharp 支持 |
-| 文档格式转换 | Markdown ↔ HTML、Markdown → DOCX 需要 [Pandoc 3.1+](https://pandoc.org/installing.html) |
-| Office → PDF | DOCX、XLSX、PPTX 转 PDF 需要 [LibreOffice 7.6+](https://www.libreoffice.org/download/download-libreoffice/) |
-| PDF 页面操作 | 五项 PDF Tools 操作需要 [qpdf **12.4.0**](https://github.com/qpdf/qpdf/releases/tag/v12.4.0)（精确版本） |
+| 日常使用 | 技术文档 |
+| :--- | :--- |
+| [整理与查找资料](docs/workspace.md) | [系统设计与源码导航](docs/architecture.md) |
+| [文件转换与 PDF](docs/tools.md) | [PDF 组件与构建](docs/pdf-core.md) |
+| [离线资料与账号恢复](docs/recovery.md) | [参与贡献](CONTRIBUTING.md) · [报告安全问题](SECURITY.md) |
 
-Pandoc、LibreOffice 和 qpdf **不随项目捆绑**。按[工具运行环境说明](docs/tool-runtime.md)配置可执行文件路径或应用进程的 PATH；缺失引擎或版本不符时，对应能力不可用。
+---
 
-Host 固定使用 [File Converter Core](https://github.com/W-SING-HUNG/Eremite-File-Converter-Core) `1.1.3` 和 [PDF Tools Core](https://github.com/W-SING-HUNG/Eremite-PDF-Tools-Core) `1.0.0-rc5` 归档。PDF Core 仍为预发行版；File Converter 的公开源码版本仍为 `1.1.2`，与 Host 使用的归档分别管理。详见[发行与依赖边界](docs/public-baseline.md)。
-
-## 设计原则
-
-### 数据在本机，控制权属于用户
-
-- 默认数据目录为项目下的 `data/`，也可通过 `EREMITE_DATA_DIR` 指定其他目录；真实数据和备份不应进入 Git。
-- **默认数据保存在项目目录内；删除、更换源码目录或升级前，请先备份并确认数据已安全保留。**
-- 文件版本与工具输出通过统一的文件生命周期管理保存；AI 生成的操作建议需经用户确认，并由 Host 重新校验后执行。
-- AI Settings 支持 OpenAI-compatible Provider；应用内配置的 API Key 存储在 Windows Credential Manager（服务端环境变量配置见 [.env.example](.env.example)）。只有显式发起 AI 请求或连接测试，才会向配置的 Provider 发出请求；请求可能包含问题及获准读取的资料文字。启用前请了解服务商的数据政策。
-- Eremite 为**单用户、本机使用**而设计，本地登录密码不构成面向互联网部署的安全模型。
-
-**升级前请使用应用内备份功能，验证备份并另存一份。** 恢复前须停止应用；不要直接复制运行中的 SQLite 数据库作为有效备份。操作说明见[备份与恢复](docs/backup-and-restore.md)。
-
-### 清晰的 Host / Core 边界
-
-```mermaid
-flowchart TB
-    UI["Workspace UI"] --> H["Eremite Host"]
-    H --> D["Local data<br/>SQLite · Files · Backups"]
-    H --> C["User-confirmed tool execution"]
-    C --> S["File Converter / PDF Tools Core"]
-    S --> V["Host validation<br/>File Lifecycle · Run History"]
-    V --> D
-    H -. "Explicit request" .-> A["Optional AI Provider"]
-```
-
-Host 负责策略、授权、执行协调、验证、运行历史与持久化；工具 Core 提供无界面的文件处理能力。业务模块通过公开服务交互，AI 经 Host 适配器读取获准的上下文。详细契约与模块划分见[架构文档](docs/architecture.md)。
-
-## 开发与验证
-
-```powershell
-npm.cmd run typecheck
-npm.cmd test
-npm.cmd run verify
-```
-
-自动化测试应使用**独立的 `EREMITE_DATA_DIR` 和合成数据**，不得连接真实个人数据。部分集成测试需要指定版本的外部文件引擎；详细要求见[贡献指南](CONTRIBUTING.md)与[工具运行环境](docs/tool-runtime.md)。
-
-## 文档与资源
-
-| 资源 | 链接 |
-| --- | --- |
-| **v1.7.0 正式发行说明** | [Release Notes](docs/releases/v1.7.0.md) · [GitHub Release](https://github.com/W-SING-HUNG/Eremite/releases/tag/v1.7.0) |
-| **支持范围与已知限制** | [Public State](docs/PUBLIC-STATE.md) |
-| **系统架构** | [Architecture](docs/architecture.md) |
-| **工具环境与依赖** | [Tool Runtime](docs/tool-runtime.md) · [Distribution Boundaries](docs/public-baseline.md) |
-| **备份与恢复** | [Backup & Restore](docs/backup-and-restore.md) |
-| **参与贡献 / 获取支持** | [Contributing](CONTRIBUTING.md) · [Support](SUPPORT.md) |
-| **安全报告** | [Security Policy](SECURITY.md) · [私密漏洞报告](https://github.com/W-SING-HUNG/Eremite/security/advisories/new) |
-
-已知限制见[正式发行说明](docs/releases/v1.7.0.md)：`source-map-js@1.2.1` 的 **HIGH** 安全公告仍未修复，Eremite 中的利用可达性尚未验证；真实外部 AI Provider 行为尚未完成验收，任意长路径下的 LibreOffice 默认运行环境仍有待验证。运行配置与缓解方式见[工具运行环境](docs/tool-runtime.md)。
-
-## 许可证
-
-Eremite Host 自有代码以 **[Apache License 2.0](LICENSE)** 发布。正式作者署名见 [NOTICE](NOTICE)，第三方依赖与独立工具 Core 的许可证及声明见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+<p align="center">
+  <b>翁成航 · Chenghang Weng</b><br>
+  <a href="https://github.com/W-SING-HUNG">@W-SING-HUNG</a>
+  &nbsp; · &nbsp; <a href="LICENSE">Apache 2.0</a> &nbsp; · &nbsp; <a href="NOTICE">署名</a>
+  &nbsp; · &nbsp; <a href="THIRD-PARTY-NOTICES.md">第三方组件</a>
+  &nbsp; · &nbsp; <a href="SUPPORT.md">获取帮助</a>
+</p>

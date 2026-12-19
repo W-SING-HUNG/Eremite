@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isLocalRequest } from "@/platform/http/local-request";
 import { FileLifecycleError, FileVersionConflictError, getEditableText, saveEditedText } from "@/modules/inbox/service";
 import { TextEditingError } from "@/modules/inbox/text-editing";
 import { isAuthorized } from "@/platform/auth/service";
@@ -27,7 +28,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!(await isAuthorized())) return NextResponse.json({ code: "unauthorized" }, { status: 401 });
-  if (!isSameOrigin(request)) return NextResponse.json({ code: "invalid_origin" }, { status: 403 });
+  if (!isLocalRequest(request.headers, true)) return NextResponse.json({ code: "invalid_origin" }, { status: 403 });
   const { id } = await params;
   const expectedVersionId = request.headers.get("if-match")?.replace(/^W\//, "").replace(/^"|"$/g, "") ?? "";
   const idempotencyKey = request.headers.get("idempotency-key")?.trim() ?? "";
@@ -47,15 +48,4 @@ function textError(error: unknown) {
   if (error instanceof FileLifecycleError) return NextResponse.json({ code: error.code }, { status: error.code === "not_found" ? 404 : 409 });
   if (error instanceof TextEditingError) return NextResponse.json({ code: error.code }, { status: error.code === "too_large" ? 413 : error.code === "not_editable" ? 415 : 422 });
   return NextResponse.json({ code: "save_failed" }, { status: 500 });
-}
-
-function isSameOrigin(request: Request) {
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  if (!origin || !host) return false;
-  try {
-    const source = new URL(origin);
-    const protocol = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
-    return source.host === host && source.protocol === `${protocol}:`;
-  } catch { return false; }
 }

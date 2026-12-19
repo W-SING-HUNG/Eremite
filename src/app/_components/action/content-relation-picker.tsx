@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, File as FileIcon, Link as LinkIcon, Link2, Search, X } from "lucide-react";
 import { Popover } from "@/app/_components/ui/popover";
+import { useActionUi } from "@/app/_components/action/action-ui-context";
 import { nextRovingIndex } from "@/app/_lib/ui-keyboard";
 import type { ContentPickerItem } from "@/modules/inbox/service";
 import type { Project } from "@/modules/projects/service";
@@ -17,6 +18,7 @@ export function ContentRelationPicker({ selected, onChange, projects, name = "co
   lockedIds?: string[];
   disabled?: boolean;
 }) {
+  const ui = useActionUi();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ContentPickerItem[]>([]);
@@ -36,9 +38,14 @@ export function ContentRelationPicker({ selected, onChange, projects, name = "co
     try {
       const params = new URLSearchParams({ q: query, limit: "24" });
       if (cursor) params.set("cursor", cursor);
-      const response = await fetch(`/api/actions/content-options?${params}`, { signal });
-      if (!response.ok) throw new Error("request_failed");
-      const payload = await response.json() as PagePayload;
+      let payload: PagePayload;
+      if (ui) payload = await ui.contentOptions({ query, cursor, signal });
+      else {
+        const response = await fetch(`/api/actions/content-options?${params}`, { signal });
+        if (!response.ok) throw new Error("request_failed");
+        payload = await response.json() as PagePayload;
+      }
+      if (signal?.aborted) return;
       setItems((current) => append ? [...current, ...payload.items.filter((item) => !current.some((existing) => existing.id === item.id))] : payload.items);
       setNextCursor(payload.nextCursor);
     } catch (requestError) {

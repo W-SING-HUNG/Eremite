@@ -18,8 +18,8 @@ try {
   clearInstalledPdfToolsCacheForTests();
 }
 const installed = await resolveInstalledPdfTools();
-assert.equal(installed.packageVersion, "1.0.0-rc5");
-assert.equal(installed.qpdfVersion, "12.4.0");
+assert.equal(installed.packageVersion, "1.0.0-rc5.1");
+assert.equal(installed.qpdfVersion, "12.4.3");
 assert.equal(installed.qpdfSha256, createHash("sha256").update(await readFile(installed.qpdfPath)).digest("hex"));
 assert.equal((await getPdfToolsAvailability(true)).available, true);
-console.log("External qpdf gate passed: real PATH 12.4.0, observed hash, missing/relative PATH unavailable, no vendor fallback.");
+console.log("External qpdf gate passed: real PATH 12.4.3, observed hash, missing/relative PATH unavailable, no vendor fallback.");

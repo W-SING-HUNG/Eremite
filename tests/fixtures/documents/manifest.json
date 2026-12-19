@@ -1,0 +1,14 @@
+{
+  "origin": "Synthetic fixture authored by Eremite tests; generated using a fresh isolated LibreOffice profile.",
+  "engine": "LibreOffice 26.8.0.3 bce0998afefdbc355585ca324285661a2170ba77",
+  "files": {
+    "office-sample.docx": {
+      "byteSize": 6360,
+      "sha256": "0a5c7f2f3c311cc7328742456a5a7f5e1cab0a2d304d07e91ccd5252329da855"
+    },
+    "office-sample.pdf": {
+      "byteSize": 30247,
+      "sha256": "be69f67666e21c221357b21fc4a28c63a8a24b374f6205d3820da782dd9679f4"
+    }
+  }
+}

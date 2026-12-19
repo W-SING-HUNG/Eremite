@@ -1,3 +1,4 @@
+import './require-isolated-playwright.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { startAIChatFixture } from './ai-chat-http-fixture.mjs';

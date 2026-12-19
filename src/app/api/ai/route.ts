@@ -1,10 +1,14 @@
 import { z } from 'zod';
+import { isLocalRequest } from '@/platform/http/local-request';
 import { isAuthorized } from '@/platform/auth/service';
 import { createAIThread, listAIThreads, getAIProviderStatus, runAIChat, stopAIChat, AIChatStoreError } from '@/modules/ai/service.server';
 import { createAskEremiteHost, AskEremiteContextError } from '@/app/_services/ask-eremite-host';
 import { AskEremiteActionDraftError, confirmAskEremiteActionDraft, getAskEremiteThread, rejectAskEremiteActionDraft } from '@/app/_services/ask-eremite-action-drafts';
 import { applyAskEremiteActionUpdate, AskEremiteActionUpdateError, chooseAskEremiteActionTarget, rejectAskEremiteActionUpdate } from '@/app/_services/ask-eremite-action-updates';
 import { confirmAskEremiteToolRun, rejectAskEremiteToolRun, AskEremiteToolRunError } from '@/app/_services/ask-eremite-tool-runs';
+import { documentGrantSchema } from '@/app/_services/ask-eremite-documents';
+import { describeDocumentForAI } from '@/modules/inbox/service';
+import { DocumentReadError } from '@/platform/files/document-contracts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,6 +22,7 @@ const contextTarget = z.discriminatedUnion('kind', [
 ]);
 const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('create') }).strict(),
+  z.object({ action: z.literal('describe_document'), contentId: identifier, fileVersionId: identifier.optional() }).strict(),
   z.object({ action: z.literal('stop'), threadId: identifier, runId: identifier }).strict(),
   z.object({ action: z.literal('confirm_action_draft'), threadId: identifier, messageId: identifier, actionId: identifier, expectedRevision: z.number().int().positive() }).strict(),
   z.object({ action: z.literal('reject_action_draft'), threadId: identifier, messageId: identifier, actionId: identifier, expectedRevision: z.number().int().positive() }).strict(),
@@ -26,7 +31,7 @@ const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('confirm_tool_run_proposal'), threadId: identifier, messageId: identifier, proposalId: identifier }).strict(),
   z.object({ action: z.literal('reject_tool_run_proposal'), threadId: identifier, messageId: identifier, proposalId: identifier }).strict(),
   z.object({ action: z.literal('choose_action_target'), threadId: identifier, messageId: identifier, disambiguationId: identifier, actionId: identifier, expectedRevision: z.number().int().positive() }).strict(),
-  z.object({ action: z.literal('send'), threadId: identifier, expectedRevision: z.number().int().positive(), requestId: identifier, text: z.string().trim().min(1).max(8_000), context: contextTarget }).strict(),
+  z.object({ action: z.literal('send'), threadId: identifier, expectedRevision: z.number().int().positive(), requestId: identifier, text: z.string().trim().min(1).max(8_000), context: contextTarget, documentRead: documentGrantSchema.optional() }).strict(),
 ]);
 
 function json(value: unknown, status = 200) {
@@ -52,20 +57,14 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   if (!(await isAuthorized())) return json({ code: 'unauthorized' }, 401);
-  // Match the application's authenticated internal-write origin boundary.
-  const origin = request.headers.get('origin');
-  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
-  try {
-    const source = origin ? new URL(origin) : null;
-    const protocol = request.headers.get('x-forwarded-proto') ?? new URL(request.url).protocol.replace(':', '');
-    if (!source || source.host !== host || source.protocol !== `${protocol}:`) return json({ code: 'invalid_origin' }, 403);
-  } catch { return json({ code: 'invalid_origin' }, 403); }
+  if (!isLocalRequest(request.headers, true)) return json({ code: 'invalid_origin' }, 403);
   if (!request.headers.get('content-type')?.startsWith('application/json')) return json({ code: 'ai_invalid_input' }, 415);
   try {
     const parsed = command.safeParse(await readBoundedJSON(request));
     if (!parsed.success) return json({ code: 'ai_invalid_input' }, 400);
     const input = parsed.data;
     if (input.action === 'create') return json(createAIThread(), 201);
+    if (input.action === 'describe_document') return json(describeDocumentForAI(input.contentId, input.fileVersionId));
     if (input.action === 'stop') { stopAIChat(input.threadId, input.runId); return json({ ok: true }); }
     if (input.action === 'confirm_action_draft') return json(confirmAskEremiteActionDraft(input));
     if (input.action === 'reject_action_draft') return json(rejectAskEremiteActionDraft(input));
@@ -75,7 +74,7 @@ export async function POST(request: Request) {
     if (input.action === 'reject_tool_run_proposal') return json(rejectAskEremiteToolRun(input));
     if (input.action === 'choose_action_target') return json(chooseAskEremiteActionTarget(input));
     if (!getAIProviderStatus().configured) return json({ code: 'ai_unavailable' }, 503);
-    return await runAIChat({ ...input, abortSignal: request.signal }, createAskEremiteHost());
+    return await runAIChat({ ...input, abortSignal: request.signal }, createAskEremiteHost(input.documentRead));
   } catch (error) { return failure(error); }
 }
 
@@ -96,6 +95,7 @@ async function readBoundedJSON(request: Request): Promise<unknown> {
 }
 
 function failure(error: unknown) {
+  if (error instanceof DocumentReadError) return json({ code: error.code }, error.code === 'source_unavailable' ? 404 : error.code === 'read_scope_denied' ? 403 : 409);
   if (error instanceof AIChatStoreError) return json({ code: error.code }, error.code === 'ai_not_found' ? 404 : error.code === 'ai_invalid_input' ? 400 : 409);
   if (error instanceof AskEremiteContextError) return json({ code: 'ai_context_unavailable' }, 404);
   if (error instanceof AskEremiteActionDraftError) return json({ code: error.code }, error.code === 'ai_action_draft_not_found' ? 404 : error.code === 'ai_action_draft_not_allowed' ? 403 : 409);

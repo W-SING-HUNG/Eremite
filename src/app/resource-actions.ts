@@ -9,7 +9,7 @@ import {
   permanentlyDeleteAutomationRun, restoreAutomationRun, trashAutomationRun,
 } from "@/modules/automations/service";
 import {
-  moveContentItems, permanentlyDeleteContentItems, restoreContentItem, trashContentItem,
+  markContentProcessed, moveContentItems, permanentlyDeleteContentItems, restoreContentItem, trashContentItem,
 } from "@/modules/inbox/service";
 import {
   createFolder, getFolder, renameFolder, restoreFolder, trashFolder,
@@ -22,8 +22,10 @@ import {
   moveFolderTree, permanentlyDeleteFolderTree, permanentlyDeleteProjectWorkspace,
 } from "@/app/_services/resource-operations";
 import { requireAuthorized } from "@/platform/auth/service";
+import { withUnitOfWork } from "@/platform/db/database";
+import { applyInboxBatch } from "@/modules/inbox/rules.mjs";
 import { mutationSuccess } from "@/app/_lib/mutation-result";
-import { mutationFailure, requiredRevision } from "@/app/_lib/server-mutation-error";
+import { InvalidMutationInputError, mutationFailure, requiredRevision } from "@/app/_lib/server-mutation-error";
 
 const field = (data: FormData, key: string) => String(data.get(key) ?? "").trim();
 const count = (data: FormData, key: string) => Number(field(data, key));
@@ -129,6 +131,29 @@ export async function moveContentResultAction(data: FormData) {
     return { objectId: field(data, "id") };
   });
 }
+export async function batchContentAction(data: FormData) {
+  return mutateForResult(() => {
+    const invalid = () => { throw new InvalidMutationInputError(); };
+    let ids: { id: string; expectedRevision: number }[];
+    try { ids = data.getAll("member").map(value => JSON.parse(String(value))); }
+    catch { return invalid(); }
+    const mode = field(data, "mode");
+    if (mode === "move") {
+      const raw = field(data, "destination");
+      const destination = raw === "inbox" ? { projectId: null, folderId: null } : parseDestination(raw);
+      applyInboxBatch(ids, () => undefined, invalid);
+      moveContentItems({ ids, ...destination });
+    } else {
+      withUnitOfWork(unit => applyInboxBatch(ids, row => {
+        if (mode === "process") markContentProcessed(unit, row);
+        else if (mode === "trash") trashContentItem(row.id, row.expectedRevision);
+        else invalid();
+      }, invalid));
+    }
+    return undefined;
+  });
+}
+
 export async function trashContentAction(data: FormData) { return mutate(data, () => trashContentItem(field(data, "id"), requiredRevision(data))); }
 export async function restoreContentAction(data: FormData) { return mutateWithSuccess(data, () => { const result = restoreContentItem(field(data, "id"), requiredRevision(data)); const project = result.projectId ? getProject(result.projectId) : null; const folder = result.folderId ? getFolder(result.folderId) : null; return `已恢复到：${project ? `${project.name}${folder ? ` / ${folder.name}` : ""}` : "资料库（未归入专案）"}`; }); }
 export async function permanentlyDeleteContentAction(data: FormData) { return mutate(data, () => { requireDeleteConfirmation(data); permanentlyDeleteContentItems([field(data, "id")]); }); }

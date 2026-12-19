@@ -14,6 +14,9 @@ export type AIChatStreamRequest = Readonly<{
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
   context: AIResolvedChatContext;
   tools: readonly AIChatToolAdapter[];
+  capabilityProfile?: "workspace-metadata";
+  documentReadOnly?: boolean;
+  onDocumentInput?(receiptId: string, serializedResult: string): void;
   abortSignal: AbortSignal;
   timeoutMs?: number;
   onCheckpoint(content: string): void;

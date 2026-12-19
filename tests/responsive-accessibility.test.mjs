@@ -28,7 +28,7 @@ assert.match(styles, /@media \(max-width: 1199px\)/);
 assert.match(styles, /@media \(max-width: 839px\)/);
 for (const obsolete of ["1440px", "1320px", "1100px", "980px", "760px", "720px"]) assert.doesNotMatch(styles, new RegExp(`max-width: ${obsolete}`));
 assert.match(styles, /\.responsive-inspector-backdrop/);
-// Source contracts only: these assertions do not evaluate fractional viewport layout or FAB visibility.
+// Check the responsive rules declared in source.
 assert.match(library, /<section className="workspace-view library-view">/u);
 assert.match(actions, /<section className="workspace-view actions-view">/u);
 assert.match(actions, /useMediaQuery\("\(max-width: 1199px\)"\)/u);

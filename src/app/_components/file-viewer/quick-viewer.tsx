@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { QuickViewerStatusShell, ViewerShell } from "@/app/_components/file-viewer/viewer-shell";
+import type { WorkspacePreviewNavigation } from "@/app/_components/inbox-ui-context";
 import type { ViewerDescriptor } from "@/modules/viewer/contracts";
 
-export function QuickViewer({ contentId, returnHref, onClose, onPrevious, onNext, onCreateAction, onProcessContent }: { contentId: string; returnHref: string; onClose: () => void; onPrevious?: () => void; onNext?: () => void; onCreateAction?: () => void; onProcessContent?: () => void }) {
+export function QuickViewer({ contentId, returnHref, onClose, onPrevious, onNext, onCreateAction, onProcessContent }: { contentId: string; returnHref: string; onClose: () => void; onPrevious?: () => void; onNext?: () => void; onCreateAction?: () => void; onProcessContent?: () => void; navigation?: WorkspacePreviewNavigation }) {
   const [descriptor, setDescriptor] = useState<ViewerDescriptor | null>(null);
   const [failed, setFailed] = useState(false);
   const [retryKey, setRetryKey] = useState(0);

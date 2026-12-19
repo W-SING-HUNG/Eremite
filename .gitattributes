@@ -1,6 +1,7 @@
 # Keep the source baseline stable across Windows environments.
 * text=auto eol=lf
 
-# Private engineering records must never enter the clean public export.
-/docs/internal export-ignore
-/.release-evidence export-ignore
+# Cloud stores SHA-256 of the migration file bytes in its schema ledger.
+cloud/migrations/*.sql -text whitespace=cr-at-eol
+# Preserve a historical blank line in this accepted migration.
+cloud/migrations/0015_unified_history.sql whitespace=cr-at-eol,-blank-at-eol

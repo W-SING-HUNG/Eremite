@@ -50,21 +50,26 @@ export function DocxRenderer({ sourceUrl, onControlsChange, onFailure }: Rendere
       const detached = document.createElement("div");
       const styles = document.createElement("div");
       await docx.renderAsync(bytes, detached, styles, { renderAltChunks: false, renderComments: false, renderChanges: false, useBase64URL: true, ignoreLastRenderedPageBreak: false });
-      const cleanStyles = stripExternalCssResources(DOMPurify.sanitize(styles.innerHTML, { FORBID_TAGS: ["script", "iframe", "object", "embed", "link", "meta", "base"] }));
-      const cleanBody = DOMPurify.sanitize(detached.innerHTML, { FORBID_TAGS: ["script", "iframe", "object", "embed", "link", "meta", "base", "form", "input", "button", "video", "audio", "source"] });
-      styles.innerHTML = cleanStyles; detached.innerHTML = cleanBody;
-      detached.querySelectorAll<HTMLElement>("[style]").forEach((element) => element.setAttribute("style", stripExternalCssResources(element.getAttribute("style") ?? "")));
-      detached.querySelectorAll("img").forEach((image) => {
+      const blocked = ["script", "iframe", "object", "embed", "link", "meta", "base"];
+      const cleanStyles = DOMPurify.sanitize(styles.innerHTML, { FORBID_TAGS: blocked, RETURN_DOM_FRAGMENT: true }) ?? document.createDocumentFragment();
+      cleanStyles.querySelectorAll("style").forEach((style) => { style.textContent = stripExternalCssResources(style.textContent ?? ""); });
+      const cleanBody = DOMPurify.sanitize(detached.innerHTML, {
+        FORBID_TAGS: [...blocked, "form", "input", "button", "video", "audio", "source"],
+        RETURN_DOM_FRAGMENT: true,
+      });
+      if (!cleanBody) throw new Error("Sanitized DOCX document is unavailable");
+      cleanBody.querySelectorAll<HTMLElement>("[style]").forEach((element) => element.setAttribute("style", stripExternalCssResources(element.getAttribute("style") ?? "")));
+      cleanBody.querySelectorAll("img").forEach((image) => {
         const source = image.getAttribute("src") ?? "";
         if (!/^(data:|blob:)/i.test(source)) image.remove();
         else image.removeAttribute("srcset");
       });
-      detached.querySelectorAll("a").forEach((link) => {
+      cleanBody.querySelectorAll("a").forEach((link) => {
         if (!/^(https?:|mailto:)/i.test(link.href)) link.removeAttribute("href");
         else { link.target = "_blank"; link.rel = "noreferrer"; }
       });
       if (controller.signal.aborted) return;
-      host.replaceChildren(styles, ...Array.from(detached.childNodes));
+      host.replaceChildren(cleanStyles, cleanBody);
       setLoading(false);
       requestAnimationFrame(() => { if (fitModeRef.current) fitDocument(); });
     }).catch((error) => {

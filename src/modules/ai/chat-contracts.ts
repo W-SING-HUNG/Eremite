@@ -1,6 +1,7 @@
 /** Data-only browser contract. No configuration, provider types or credentials. */
 export type AIThread = { id: string; title: string; revision: number; created_at: string; updated_at: string };
-export type AISource = { module: 'inbox' | 'projects' | 'actions'; entity: 'content' | 'project' | 'action'; id: string; revision?: number; fileVersionId?: string; label: string; href: string };
+export type AISource = { module: 'inbox' | 'projects' | 'actions'; entity: 'content' | 'project' | 'action'; id: string; revision?: number; fileVersionId?: string; document?: import('./document-contracts').AIDocumentEvidence; label: string; href: string };
+export function aiSourceKey(source: AISource) { return `${source.module}:${source.entity}:${source.id}:${source.revision ?? ''}${source.fileVersionId ? `:v:${source.fileVersionId}` : ''}${source.document ? `:read:${source.document.receiptId}` : ''}`; }
 export type AIContextTarget = { kind: 'global' } | { kind: 'content'; id: string } | { kind: 'project'; id: string } | { kind: 'actions'; id?: string; projectId?: string };
 export type AIChatErrorCode = 'ai_generation_failed' | 'ai_cancelled' | 'ai_timeout' | 'ai_interrupted' | 'ai_tool_call_invalid' | 'ai_step_limit';
 export type AIActionDraftLifecycle = 'pending' | 'confirmed' | 'rejected' | 'unavailable';

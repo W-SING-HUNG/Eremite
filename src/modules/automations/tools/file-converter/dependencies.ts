@@ -1,3 +1,6 @@
+import { assertLocalRuntime } from "@/platform/runtime/target.mjs";
+
+assertLocalRuntime();
 import "server-only";
 
 import { execFile } from "node:child_process";

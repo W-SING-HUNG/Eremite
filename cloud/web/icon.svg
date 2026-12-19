@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.8" y2="1">
+      <stop stop-color="#111214"/>
+      <stop offset=".6" stop-color="#242529"/>
+      <stop offset="1" stop-color="#393a40"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".08" cy="1.12" r=".85">
+      <stop stop-color="#73757c"/>
+      <stop offset=".5" stop-color="#4a4c51" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#4a4c51" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#sky)"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <path transform="translate(64 64)" fill="#ffffff" d="M90 138L90 120A102 102 0 0 1 294 120L294 265L279 273.66L240 251.14L240 120A48 48 0 0 0 146.2 105.55ZM308.82 163.67L324.41 172.67A102 102 0 0 1 222.41 349.33L96.83 276.83L96.83 259.51L135.84 237L249.41 302.57A48 48 0 0 0 308.82 228.56ZM177.18 340.33L161.59 349.33A102 102 0 0 1 59.59 172.67L185.17 100.17L200.17 108.83L200.16 153.86L86.59 219.43A48 48 0 0 0 120.98 307.89ZM163 214 206.5 188.89 206.5 239.11Z"/>
+</svg>

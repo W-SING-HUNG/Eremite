@@ -1,3 +1,4 @@
+import './require-isolated-playwright.mjs';
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { DatabaseSync } from "node:sqlite";
@@ -7,7 +8,7 @@ import { startAIChatFixture } from "./ai-chat-http-fixture.mjs";
 // Standalone supplemental browser gate; not included in npm test, verify or CI.
 // Prerequisites, verified external Playwright/Chrome paths, isolated PowerShell
 // environment, production-build requirement, command and cleanup are documented
-// in docs/tool-runtime.md under "File Converter FAB layout reproduction".
+// in the File Converter layout test cases below.
 // Real production page, installed browser and actual mouse events; no mocked layout.
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.EREMITE_PLAYWRIGHT_MODULE || "playwright");

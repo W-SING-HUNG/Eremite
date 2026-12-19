@@ -27,7 +27,7 @@ try {
   assert.equal(host.proposeToolRunInputSchema.safeParse({ kind: 'file_converter', contentItemId: randomUUID(), conversionId: 'png-to-jpeg', toolId: 'core.content-to-action-drafts' }).success, false);
   assert.equal(host.proposeToolRunInputSchema.safeParse({ kind: 'pdf_tools', operation: 'pdf.extract', contentItemIds: [randomUUID()], pageSelector: '0', destination: '/' }).success, false);
 
-  const projectId = projects.createProject({ name: 'AI Native Tool 验收' });
+  const projectId = projects.createProject({ name: '资料处理示例' });
   const folderId = folders.createFolder({ projectId, name: '来源' });
   const anotherFolder = folders.createFolder({ projectId, name: '其他' });
   const png = await sharp({ create: { width: 6, height: 5, channels: 3, background: '#2468aa' } }).png().toBuffer();

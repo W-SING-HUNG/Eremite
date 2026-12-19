@@ -3,6 +3,7 @@ import { normalizeKey } from "@/platform/shared/normalization";
 import { now, uuidv7 } from "@/platform/shared/ids";
 import { assertProjectAcceptsMembers, getProject } from "@/modules/projects/service";
 import { decodeCursor, encodeCursor, pageLimit } from "@/platform/shared/pagination";
+import { cleanFolderName as sharedCleanFolderName } from './rules.mjs';
 
 export type Folder = {
   id: string; project_id: string; parent_id: string | null; restore_parent_id: string | null;
@@ -280,9 +281,7 @@ function availableRestoredName(projectId: string, parentId: string | null, origi
 }
 
 function cleanFolderName(value: string) {
-  const name = value.normalize("NFKC").trim().replace(/\s+/gu, " ");
-  if (name.length < 1 || name.length > 255 || /[\u0000-\u001f/\\]/u.test(name) || name === "." || name === "..") throw new FolderError("invalid_name");
-  return name;
+  return sharedCleanFolderName(value, (code) => { throw new FolderError(code); });
 }
 
 function touchProjects(ids: string[]) {

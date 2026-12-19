@@ -52,6 +52,7 @@ export function saveAISettings(input: { baseURL: string; model: string; apiKey: 
   const baseURL = normalizeAIBaseURL(input.baseURL);
   const model = normalizeAIModel(input.model);
   const previous = readProfile();
+  if (!input.apiKey.trim() && (!previous || baseURL !== previous.baseURL)) throw new AIConfigurationError("ai_api_key_missing");
   if (!store.available()) throw new Error("secret_store_unavailable");
   if (!previous && !input.apiKey.trim()) throw new AIConfigurationError("ai_api_key_missing");
   if (previous && !input.apiKey.trim() && !store.read(previous.secretId)) throw new AIConfigurationError("ai_api_key_missing");
@@ -87,8 +88,11 @@ export function revertAISettings(store: Store = createWindowsSecretStore()) {
 }
 
 export function resolveCandidateAIConfig(input: { baseURL: string; model: string; apiKey: string }, store: Store = createWindowsSecretStore()): AIProviderConfig {
+  const baseURL = normalizeAIBaseURL(input.baseURL);
+  const model = normalizeAIModel(input.model);
   const profile = readProfile();
+  if (!input.apiKey.trim() && (!profile || baseURL !== profile.baseURL)) throw new AIConfigurationError("ai_api_key_missing");
   const apiKey = input.apiKey.trim() || (profile ? store.read(profile.secretId) : null);
   if (!apiKey) throw new AIConfigurationError("ai_api_key_missing");
-  return Object.freeze({ baseURL: normalizeAIBaseURL(input.baseURL), model: normalizeAIModel(input.model), apiKey });
+  return Object.freeze({ baseURL, model, apiKey });
 }

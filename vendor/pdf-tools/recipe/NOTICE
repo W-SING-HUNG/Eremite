@@ -1,0 +1,5 @@
+Eremite PDF Tools Core
+
+Copyright 2026 翁成航 (Chenghang Weng)
+
+Modified distribution for Eremite. The runtime validates the qpdf 12.4.3 Windows x64 executable and its libraries. This build uses fast-uri 3.1.9.

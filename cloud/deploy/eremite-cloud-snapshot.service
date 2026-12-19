@@ -1,0 +1,50 @@
+[Unit]
+Description=Eremite Cloud consistent local snapshot
+After=local-fs.target
+
+[Service]
+# Root-only, bounded maintenance; no repository credentials enter the App.
+# The persistent lock inode is never removed by per-unit RuntimeDirectory cleanup.
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/eremite-cloud/releases/RELEASE_ID
+EnvironmentFile=/etc/eremite-cloud/app.env
+UMask=0077
+Slice=eremite-cloud-maintenance.slice
+Restart=no
+TimeoutStartSec=4h
+TimeoutStopSec=45
+KillSignal=SIGTERM
+KillMode=control-group
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+CapabilityBoundingSet=CAP_DAC_OVERRIDE
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateNetwork=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/eremite-cloud /var/lib/eremite-cloud-backups /var/lib/eremite-cloud-restic /var/lib/eremite-cloud-restore-exercises
+InaccessiblePaths=-/srv/eremite-local
+MemoryAccounting=true
+MemoryHigh=448M
+MemoryMax=512M
+MemorySwapMax=0
+TasksAccounting=true
+TasksMax=64
+LimitNOFILE=2048
+ExecStartPre=/usr/bin/test -r /proc/1/stat
+ExecStartPre=/usr/bin/test -r /proc/sys/kernel/random/boot_id
+ExecStart=/usr/bin/flock --no-fork --wait 10800 --conflict-exit-code=75 /var/lib/eremite-cloud-backups/.maintenance.lock /opt/eremite-cloud/node-v24.23.0/bin/node --max-old-space-size=128 --max-semi-space-size=8 /opt/eremite-cloud/releases/RELEASE_ID/scripts/cloud-backup.mjs snapshot --root /var/lib/eremite-cloud-backups --artifact /opt/eremite-cloud/releases/RELEASE_ID

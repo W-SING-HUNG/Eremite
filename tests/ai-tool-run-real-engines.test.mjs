@@ -22,7 +22,7 @@ try {
   const zip = new JSZip();
   zip.file('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
   zip.file('_rels/.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
-  zip.file('word/document.xml', '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Ask Eremite Phase 1</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>');
+  zip.file('word/document.xml', '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Ask Eremite</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr></w:body></w:document>');
   const docx = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
   async function upload(bytes, name, mime) { return inbox.createFileContentItemFromStream({ body: new File([bytes], name, { type: mime }).stream(), originalName: name, mimeType: mime, expectedSize: bytes.length }); }
   const docxId = await upload(docx, 'report.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
@@ -44,7 +44,7 @@ try {
     assert.equal(database.one('SELECT count(*) AS count FROM content_items').count, beforeContent);
     const confirmed = await host.confirmAskEremiteToolRun({ threadId: thread.id, messageId: identity.assistantId, proposalId: proposal.id });
     const artifact = drafts.getAskEremiteThread(thread.id).messages[1].toolRunProposals[0];
-    assert.equal(artifact.lifecycle, 'accepted'); assert.equal(artifact.run.id, confirmed.runId); assert.equal(artifact.run.status, 'completed');
+    assert.equal(artifact.lifecycle, 'accepted'); assert.equal(artifact.run.id, confirmed.runId); assert.equal(artifact.run.status, 'completed', JSON.stringify({ error:artifact.run.errorMessage, code:database.one('SELECT error_code FROM automation_runs WHERE id = ?', confirmed.runId)?.error_code }));
     return { artifact, run: database.one('SELECT * FROM automation_runs WHERE id = ?', confirmed.runId) };
   }
   const originalDocx = inbox.getFileAssetForViewing(docxId);

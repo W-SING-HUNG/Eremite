@@ -360,26 +360,26 @@ test("AI module keeps SDK calls, SQLite, and environment secrets behind their ow
     [...sources]
       .filter(([, source]) => /import\s*\{[^}]*\bgenerateText\b[^}]*\}\s*from\s*"ai"/su.test(source))
       .map(([name]) => name),
-    ["runtime.ts"],
+    ["runtime-engine.ts"],
   );
   assert.deepEqual(
     [...sources].filter(([, source]) => source.includes("process.env")).map(([name]) => name),
     ["provider-settings.server.ts"],
   );
   for (const [name, source] of sources) {
-    if (!["chat-contracts.ts", "chat-client.ts"].includes(name)) assert.equal(source.startsWith('import "server-only";'), true, name);
+    if (!["chat-contracts.ts", "chat-client.ts", "document-contracts.ts"].includes(name)) assert.equal(source.startsWith('import "server-only";'), true, name);
     assert.equal(source.includes("@/platform/db"), ["chat-store.ts", "tool-run-store.ts", "provider-settings.server.ts"].includes(name), name);
     assert.equal(source.includes("node:sqlite"), false);
     assert.equal(source.includes("@/modules/automations"), false);
   }
   const store = sources.get('chat-store.ts');
   for (const match of store.matchAll(/\b(?:FROM|JOIN|INTO|UPDATE)\s+([a-z_]+)/gu)) {
-    assert.ok(['ai_threads', 'ai_messages', 'ai_runs', 'ai_message_sources', 'ai_message_activities', 'ai_message_action_drafts', 'ai_action_update_proposals', 'ai_action_disambiguations', 'ai_action_disambiguation_candidates'].includes(match[1]), `AI table ownership: ${match[1]}`);
+    assert.ok(['ai_threads', 'ai_messages', 'ai_runs', 'ai_message_sources', 'ai_message_activities', 'ai_message_action_drafts', 'ai_action_update_proposals', 'ai_action_disambiguations', 'ai_action_disambiguation_candidates', 'ai_document_reads'].includes(match[1]), `AI table ownership: ${match[1]}`);
   }
   for (const match of sources.get('tool-run-store.ts').matchAll(/\b(?:FROM|JOIN|INTO|UPDATE)\s+([a-z_]+)/gu)) {
     assert.ok(['ai_tool_run_proposals', 'ai_runs', 'ai_messages'].includes(match[1]), `AI Tool proposal table ownership: ${match[1]}`);
   }
-  for (const name of ['chat-client.ts', 'chat-contracts.ts']) {
+  for (const name of ['chat-client.ts', 'chat-contracts.ts', 'document-contracts.ts']) {
     assert.doesNotMatch(sources.get(name), /process\.env|service\.server|\.\/provider|\.\/config|\.\/runtime|\.\/chat-store|@\/platform\/db/u);
   }
   assert.deepEqual(RESERVED_READ_ONLY_AI_TOOL_NAMES, [
@@ -395,7 +395,9 @@ test("AI module keeps SDK calls, SQLite, and environment secrets behind their ow
   assert.doesNotMatch(hostAdapter, /@\/platform\/db|node:sqlite|\b(?:INSERT|UPDATE|DELETE)\b|from ['"]ai['"]|modules\/ai\/(?:provider|runtime)/u);
   const route = await readFile(path.join(productionRoot, 'app', 'api', 'ai', 'route.ts'), 'utf8');
   assert.doesNotMatch(route, /from ['"]ai['"]|modules\/ai\/(?:provider|runtime)/u);
-  assert.match(sources.get('runtime.ts'), /stopWhen:\s*isStepCount\(5\)/u);
+  assert.match(sources.get('runtime.ts'), /assertLocalRuntime\(\);/u);
+  assert.match(sources.get('provider.ts'), /assertLocalRuntime\(\);/u);
+  assert.match(sources.get('runtime-engine.ts'), /stopWhen:\s*isStepCount\(5\)/u);
 
   const productionFiles = await collectFiles(productionRoot);
   const bypasses = [];

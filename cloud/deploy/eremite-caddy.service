@@ -1,0 +1,62 @@
+[Unit]
+Description=Eremite Cloud HTTPS proxy
+After=network-online.target eremite-cloud.service
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=exec
+User=eremite-caddy
+Group=eremite-caddy
+EnvironmentFile=/etc/eremite-cloud/proxy.env
+LoadCredential=proxy-token:/etc/eremite-cloud/credentials/proxy-token
+Environment=XDG_DATA_HOME=/var/lib/eremite-caddy
+Environment=XDG_CONFIG_HOME=/var/lib/eremite-caddy
+Environment=GOMAXPROCS=1
+Environment=GOMEMLIMIT=96MiB
+Environment=GOGC=50
+ExecStart=/opt/eremite-cloud/node-v24.23.0/bin/node /opt/eremite-cloud/releases/RELEASE_ID/cloud/deploy/start-proxy.mjs
+StateDirectory=eremite-caddy
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+KillMode=control-group
+TimeoutStopSec=40
+SuccessExitStatus=130 143
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=eremite-caddy
+NoNewPrivileges=true
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/eremite-caddy
+InaccessiblePaths=-/var/lib/eremite-cloud -/etc/eremite-cloud/credentials -/etc/eremite-cloud/backup -/var/lib/eremite-cloud-backups -/var/lib/eremite-cloud-restic
+MemoryAccounting=true
+MemoryHigh=96M
+MemoryMax=128M
+MemorySwapMax=0
+CPUQuota=100%
+TasksAccounting=true
+TasksMax=64
+LimitNOFILE=2048
+
+[Install]
+WantedBy=multi-user.target

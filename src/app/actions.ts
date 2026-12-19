@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { isLocalRequest } from "@/platform/http/local-request";
 import { redirect } from "next/navigation";
 import { acceptDraftAction, createAction, replaceActionContentItems, updateActionDetails, updateActionStatus, type ActionPriority, type ActionStatus } from "@/modules/actions/service";
 import { executeExternalTool, executeTool, retryExternalTool } from "@/modules/automations/service";
@@ -20,6 +22,7 @@ const value = (formData: FormData, key: string) => String(formData.get(key) ?? "
 const revalidateWorkspace = () => workspaceRevalidationPaths.forEach((path) => revalidatePath(path));
 
 export async function setupAction(formData: FormData) {
+  if (!isLocalRequest(await headers(), true)) throw new Error('invalid_origin');
   try {
     await setupPassword(value(formData, "password"));
   } catch (error) {
@@ -35,6 +38,7 @@ export async function setupAction(formData: FormData) {
 }
 
 export async function loginAction(formData: FormData) {
+  if (!isLocalRequest(await headers(), true)) throw new Error('invalid_origin');
   try {
     await login(value(formData, "password"));
   } catch (error) {
@@ -47,6 +51,7 @@ export async function loginAction(formData: FormData) {
 }
 
 export async function logoutAction() {
+  if (!isLocalRequest(await headers(), true)) throw new Error('invalid_origin');
   await logout();
   redirect("/login");
 }

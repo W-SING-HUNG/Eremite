@@ -7,7 +7,7 @@ import {
   PDF_TOOLS_ARTIFACT_SHA256,
   PDF_TOOLS_PACKAGE_NAME,
   PDF_TOOLS_PACKAGE_VERSION,
-  PDF_TOOLS_SCHEMA_SHA256,
+  PDF_TOOLS_QPDF_SHA256,
   PDF_TOOLS_QPDF_VERSION,
   PDF_TOOLS_TOOL_ID,
   acceptedPdfToolsCapabilities,
@@ -15,7 +15,7 @@ import {
 } from "@/modules/automations/tools/pdf-tools/authority";
 import { resolveInstalledPdfTools } from "@/modules/automations/tools/pdf-tools/runtime";
 
-const artifact = path.resolve("vendor/pdf-tools/pdf-tools-core-1.0.0-rc5.tgz");
+const artifact = path.resolve(`vendor/pdf-tools/pdf-tools-core-${PDF_TOOLS_PACKAGE_VERSION}.tgz`);
 const bytes = await readFile(artifact);
 assert.equal(createHash("sha256").update(bytes).digest("hex"), PDF_TOOLS_ARTIFACT_SHA256);
 
@@ -39,39 +39,41 @@ function readTarEntries(tgz) {
 
 const tarEntries = readTarEntries(bytes);
 const names = [...tarEntries.keys()];
-assert.equal(names.length, 204);
+const runtime = `package/vendor/qpdf/${PDF_TOOLS_QPDF_VERSION}/win-x64/`;
+assert.equal(names.length, 205);
 assert.ok(tarEntries.has("package/dist/cli/cli.js"));
 assert.ok(tarEntries.has("package/schema/supplier-protocol-v1.schema.json"));
-assert.equal(names.some((name) => /(^|\/)vendor\/|\.(exe|dll)$/iu.test(name)), false, "rc5 must contain no bundled qpdf/native binaries or vendor fallback");
+assert.equal(names.some(name => name.startsWith(runtime)), false);
 assert.ok(tarEntries.has("package/LICENSE"));
 assert.ok(tarEntries.has("package/THIRD-PARTY-NOTICES"));
-assert.equal(names.some((name) => /(^|\/)(src|tests?|spec|benchmark|dev-harness)(\/|$)|\.js\.map$/u.test(name)), false);
-// Bundled upstream example files remain intact; hidden directories/control paths do not.
-const hiddenDevelopmentPath = /(^|\/)\.[^/]+\/|(^|\/)\.[^/.]+$/u;
-assert.equal(hiddenDevelopmentPath.test("package/.private/config.json"), true);
-assert.equal(hiddenDevelopmentPath.test("package/.private"), true);
-assert.equal(hiddenDevelopmentPath.test("package/node_modules/dependency/.example.js"), false);
-assert.equal(names.some((name) => hiddenDevelopmentPath.test(name)), false);
+assert.equal(names.some((name) => /(^|\/)(src|tests?|spec|benchmark|\.github|dev-harness|\.[a-zA-Z][a-zA-Z0-9_-]*)(\/|$)|\.js\.map$/u.test(name)), false);
 assert.equal(names.some((name) => /accepted-capabilities|host-contract|microsoft-office/iu.test(name)), false);
 
 const manifest = JSON.parse(tarEntries.get("package/package.json").toString("utf8"));
 assert.equal(manifest.name, PDF_TOOLS_PACKAGE_NAME);
 assert.equal(manifest.version, PDF_TOOLS_PACKAGE_VERSION);
-assert.equal(manifest.license, "Apache-2.0");
 assert.equal(manifest.engines.node, ">=24 <25");
 assert.deepEqual(manifest.bin, { "pdf-tools-core": "./dist/cli/cli.js" });
 assert.deepEqual(JSON.parse(tarEntries.get("package/schema/supplier-protocol-v1.schema.json").toString("utf8")), pdfToolsCanonicalContract);
-assert.equal(createHash("sha256").update(tarEntries.get("package/schema/supplier-protocol-v1.schema.json")).digest("hex"), PDF_TOOLS_SCHEMA_SHA256);
+assert.equal(manifest.license, "Apache-2.0");
+assert.ok(tarEntries.has("package/NOTICE"));
+assert.ok(tarEntries.has("package/dist/engine/runtime.js"));
+assert.equal(names.some(name => /\.(exe|dll|msi|msix)$/iu.test(name)), false);
+const files = JSON.parse(await readFile("vendor/pdf-tools/qpdf-sha256.json", "utf8"));
+assert.equal(files["qpdf.exe"], PDF_TOOLS_QPDF_SHA256);
+assert.equal(Object.keys(files).length, 10);
 
 assert.deepEqual(manifest.bundleDependencies, ["ajv"]);
 assert.equal(JSON.parse(tarEntries.get("package/node_modules/ajv/package.json").toString("utf8")).version, "8.20.0");
-assert.equal(JSON.parse(tarEntries.get("package/node_modules/fast-uri/package.json").toString("utf8")).version, "3.1.8");
+assert.equal(JSON.parse(tarEntries.get("package/node_modules/fast-uri/package.json").toString("utf8")).version, "3.1.9");
 
 const installed = await resolveInstalledPdfTools();
 assert.equal(installed.packageVersion, PDF_TOOLS_PACKAGE_VERSION);
 assert.equal(installed.qpdfVersion, PDF_TOOLS_QPDF_VERSION);
-assert.equal(installed.qpdfSha256, createHash("sha256").update(await readFile(installed.qpdfPath)).digest("hex"));
-assert.equal(path.relative(installed.packageRoot, installed.qpdfPath).startsWith(".."), true, "qpdf must be an external prerequisite");
+assert.equal(installed.qpdfSha256, PDF_TOOLS_QPDF_SHA256);
+for (const [file, hash] of Object.entries(files)) {
+  assert.equal(createHash("sha256").update(await readFile(path.join(path.dirname(installed.qpdfPath),file))).digest("hex"), hash, file);
+}
 for (const [entry, expected] of tarEntries) {
   if (!entry.startsWith("package/") || entry.endsWith("/")) continue;
   const installedPath = path.join(installed.packageRoot, entry.slice("package/".length));
@@ -81,4 +83,4 @@ for (const [entry, expected] of tarEntries) {
 
 assert.equal(PDF_TOOLS_TOOL_ID, "core.pdf-tools");
 assert.deepEqual(acceptedPdfToolsCapabilities.map((entry) => entry.id), ["pdf.merge", "pdf.split", "pdf.extract", "pdf.rotate", "pdf.reorder"]);
-console.log("PDF Tools artifact gate passed: rc5 identity, no bundled native binaries, unchanged canonical protocol, external qpdf and Host-owned five-operation allowlist.");
+console.log(`PDF Tools artifact gate passed: ${PDF_TOOLS_PACKAGE_VERSION} identity, patched bundled fast-uri, canonical Supplier Protocol, qpdf and Host-owned five-operation allowlist.`);

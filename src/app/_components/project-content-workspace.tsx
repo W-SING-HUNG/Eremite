@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Folder, PanelLeft, Search, X } from "lucide-react";
 import { useRef, useState } from "react";
+import { useProjectUi } from "./project-ui-context";
 import { InboxWorkspace } from "@/app/_components/inbox-workspace";
 import { FolderTree } from "@/app/_components/folder-tree";
 import { FolderBreadcrumbs } from "@/app/_components/folder-breadcrumbs";
@@ -32,7 +33,8 @@ export function ProjectContentWorkspace({
   const treeLayerId = useDismissableLayer({ open: treeModal, panelRef: treePanelRef, triggerRef: treeTriggerRef, onDismiss: () => setTreeOpen(false), modal: true, returnFocus: true });
   useFocusScope({ open: treeModal, panelRef: treePanelRef, layerId: treeLayerId, initialFocusSelector: "[data-folder-tree-initial-focus]" });
   const context = currentFolder ? folderWorkspaceContext(project.id, currentFolder.id) : projectWorkspaceContext(project.id);
-  const active = !project.archived_at && !project.trashed_at;
+  const projectUi = useProjectUi();
+  const active = !project.archived_at && !project.trashed_at && !projectUi?.readOnly;
   const folderPageQuery = new URLSearchParams();
   const contentPageQuery = new URLSearchParams();
   if (nextFolderCursor) folderPageQuery.set("folderCursor", nextFolderCursor);

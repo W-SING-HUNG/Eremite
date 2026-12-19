@@ -1,5 +1,5 @@
 import { all, one, run } from "@/platform/db/database";
-import { normalizeKey } from "@/platform/shared/normalization";
+import { validateProjectValues } from './rules.mjs';
 import { now, uuidv7 } from "@/platform/shared/ids";
 
 export type Project = {
@@ -104,11 +104,7 @@ function requireProject(id: string) {
 }
 
 function validateProject(input: { name: string; description?: string }) {
-  const name = input.name.normalize("NFKC").trim().replace(/\s+/gu, " ");
-  const description = input.description?.trim() ?? "";
-  if (name.length < 1 || name.length > 120) throw new ProjectError("invalid_name");
-  if (description.length > 2000) throw new ProjectError("invalid_description");
-  return { name, nameKey: normalizeKey(name), description };
+  return validateProjectValues(input, (code) => { throw new ProjectError(code); });
 }
 
 function rethrowProjectConstraint(error: unknown): never {

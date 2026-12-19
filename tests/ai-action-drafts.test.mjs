@@ -20,8 +20,8 @@ try {
   const { actionViewGroups } = await import('@/app/_lib/action-views');
   database = await import('@/platform/db/database');
 
-  const projectId = projects.createProject({ name: 'Phase 2 Project' });
-  const contentId = inbox.createLinkContentItem({ title: 'Phase 2 Content', url: 'https://example.com/phase-2', projectId });
+  const projectId = projects.createProject({ name: 'Reading list' });
+  const contentId = inbox.createLinkContentItem({ title: 'Photo reference', url: 'https://example.com/phase-2', projectId });
   const trashedContentId = inbox.createLinkContentItem({ title: 'Trashed Content', url: 'https://example.com/trashed' });
   inbox.trashContentItem(trashedContentId, 1);
 
@@ -67,7 +67,7 @@ try {
   let detail = drafts.getAskEremiteThread(firstRun.thread.id);
   assert.equal(detail.messages[1].actionDrafts.length, 1);
   assert.equal(detail.messages[1].actionDrafts[0].lifecycle, 'pending');
-  assert.equal(detail.messages[1].actionDrafts[0].project.name, 'Phase 2 Project');
+  assert.equal(detail.messages[1].actionDrafts[0].project.name, 'Reading list');
   assert.equal(detail.messages[1].actionDrafts[0].linkedContent[0].id, contentId);
   assert.deepEqual(drafts.getAskEremiteThread(firstRun.thread.id), detail, 'Draft card persists across refresh reads');
 
@@ -218,7 +218,7 @@ try {
   assert.match(routeSource, /confirmAskEremiteActionDraft/u);
   assert.doesNotMatch(routeSource, /runAIChat\([^)]*confirm_action_draft/su, 'confirmation is a Host command, not a model decision');
   const clientSource = await readFile('src/app/_components/ask-eremite.tsx', 'utf8');
-  assert.doesNotMatch(clientSource, /process\.env|modules\/ai\/(?:config|provider|service\.server)|UNAPPROVED_PROVIDER_API_KEY/u);
+  assert.doesNotMatch(clientSource, /process\.env|modules\/ai\/(?:config|provider|service\.server)|SUB2API_API_KEY/u);
   assert.doesNotMatch(JSON.stringify(database.db().prepare('SELECT * FROM ai_messages').all()), /hidden reasoning/u);
   assert.equal(database.db().prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
   assert.deepEqual(database.db().prepare('PRAGMA foreign_key_check').all(), []);

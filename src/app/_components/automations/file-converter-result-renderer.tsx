@@ -1,19 +1,22 @@
 import Link from "next/link";
 import { Download, ExternalLink, FolderOpen } from "lucide-react";
+import { useWorkspaceTools } from "./workspace-tools-context";
 import type { AutomationRun } from "@/modules/automations/service";
 
 export function FileConverterResultRenderer({ run }: { run: AutomationRun }) {
+  const workspace=useWorkspaceTools();
   if (run.status !== "completed" || !run.output_payload_json) return null;
-  let payload: { contentId: string; originalName: string; mimeType: string; byteSize: number; previewable: boolean; supplier: { engine: { id: string; version: string }; warnings: string[] } };
+  let payload: { contentId: string; versionId?:string; originalName: string; mimeType: string; byteSize: number; previewable: boolean; supplier: { engine: { id: string; version: string }; warnings: string[] } };
   try { payload = JSON.parse(run.output_payload_json); } catch { return <p className="run-error-copy">运行结果记录无法读取。</p>; }
   return <div className="file-converter-result">
     <dl className="run-facts"><div><dt>文件</dt><dd>{payload.originalName}</dd></div><div><dt>格式</dt><dd>{payload.mimeType}</dd></div><div><dt>大小</dt><dd>{formatBytes(payload.byteSize)}</dd></div><div><dt>引擎</dt><dd>{payload.supplier.engine.id} · {payload.supplier.engine.version}</dd></div></dl>
     {payload.supplier.warnings.length > 0 && <div className="file-converter-warnings"><strong>注意</strong>{payload.supplier.warnings.map((code) => <span key={code}>{warningLabel(code)}</span>)}</div>}
     {!payload.previewable && <p className="file-converter-preview-note">当前查看器暂不支持此格式，可在资料库定位或直接下载。</p>}
     <div className="file-converter-result-actions">
-      {payload.previewable && <Link className="quiet-button" href={`/viewer/${encodeURIComponent(payload.contentId)}`}><ExternalLink size={14} />打开查看器</Link>}
+      {payload.previewable && <Link className="quiet-button" href={`/viewer/${encodeURIComponent(payload.contentId)}${workspace&&payload.versionId?`?version=${encodeURIComponent(payload.versionId)}`:""}`}><ExternalLink size={14} />打开查看器</Link>}
       <Link className="quiet-button" href={`/inbox?selected=${encodeURIComponent(payload.contentId)}`}><FolderOpen size={14} />在资料库中显示</Link>
-      <a className="quiet-button" href={`/files/${encodeURIComponent(payload.contentId)}/download`}><Download size={14} />下载</a>
+      {workspace?.downloadResult ? <button type="button" className="quiet-button" onClick={()=>workspace.downloadResult?.(payload.contentId,payload.versionId,payload.originalName)}><Download size={14}/>下载</button> :
+        <a className="quiet-button" href={`/files/${encodeURIComponent(payload.contentId)}/download`}><Download size={14} />下载</a>}
     </div>
   </div>;
 }

@@ -1,0 +1,12 @@
+{
+  "name": "pdfjs-dist",
+  "version": "6.2.108",
+  "source": "https://registry.npmjs.org/pdfjs-dist/-/pdfjs-dist-6.2.108.tgz",
+  "packageIntegrity": "sha512-YxFb+SQcodN2rnX9Tn3dHYlqfb7NjlzzfONPpJd+AKoKtUjEdevTfbC07d5TcczzOK6261auRkP/M8OBHs9vFQ==",
+  "provenance": "Unmodified browser assets from the existing exact locked dependency; no native canvas runtime is included.",
+  "files": {
+    "cloud/web/vendor/pdf.mjs": "e0be3863c23c8af2305b16548febd58e7f8874a460253317d7771cddbc1c0f6d",
+    "cloud/web/vendor/pdf.worker.mjs": "0613f41490dd6aaceed7a93fbbd38c85e6d6aa60474b6588c6e7709cfbe18cb3",
+    "cloud/web/vendor/pdf-LICENSE.txt": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+  }
+}

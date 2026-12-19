@@ -1,4 +1,4 @@
-import path from "node:path";
+import { inferNativeConversionSource, nativeConvertedName } from "@/modules/automations/tools/native-format-policy.mjs";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { AutomationContextError } from "@/modules/automations/tools/content-to-action-drafts";
@@ -64,7 +64,7 @@ export const fileConverterServerTool = {
     const conversion = getAcceptedFileConversion(input.conversionId)!; const target = fileConverterFormat(conversion.target);
     const result = await withFileConverterOutput({ invocationId: context.runId, sourcePath: managedFilePath(input.asset.storageKey), displayName: input.asset.originalName, declaredMediaType: input.asset.declaredMimeType, expectedSize: input.asset.byteSize, expectedSha256: input.asset.sha256, sourceFormat: input.sourceFormat, conversionId: input.conversionId, profile: input.profile }, async (output, response) => {
       context.writePending({ schemaVersion: 1, phase: "supplier_validated", output: { byteSize: output.byteSize, sha256: output.sha256, format: output.format }, supplier: supplierSnapshot(response) });
-      const originalName = `${path.basename(input.asset.originalName, path.extname(input.asset.originalName))}${target.extension}`;
+      const originalName = `${nativeConvertedName(input.asset.originalName,target.extension)}`;
       const contentId = await createFileContentItemFromStream({ body: Readable.toWeb(createReadStream(output.path)) as ReadableStream<Uint8Array>, originalName, mimeType: target.mediaType, expectedSize: output.byteSize, title: `${input.item.title} · ${target.formatId.toUpperCase()}`, projectId: input.projectId, folderId: input.folderId, idempotencyKey: `automation:${context.runId}:output:0`, beforeCommit: context.assertRunning });
       const created = getFileAssetForViewing(contentId); if (!created) throw new Error("file_converter_created_content_missing");
       return { schemaVersion: 1 as const, contentId, assetId: created.assetId, versionId: created.versionId, blobId: created.blobId, originalName: created.originalName, mimeType: created.declaredMimeType, byteSize: created.byteSize, sha256: created.sha256, previewable: conversion.previewable, supplier: supplierSnapshot(response) };
@@ -97,10 +97,7 @@ export const fileConverterServerTool = {
 };
 
 export function inferFileConverterSource(filename: string, mimeType: string): FileConverterFormat | null {
-  const ext = path.extname(filename).toLowerCase(); const mime = mimeType.toLowerCase().split(";", 1)[0];
-  if (ext === ".png" || mime === "image/png") return "png"; if ([".jpg", ".jpeg"].includes(ext) || mime === "image/jpeg") return "jpeg"; if (ext === ".webp" || mime === "image/webp") return "webp"; if (ext === ".avif" || mime === "image/avif") return "avif";
-  if ([".md", ".markdown"].includes(ext) || ["text/markdown", "text/x-markdown"].includes(mime)) return "markdown"; if ([".html", ".htm"].includes(ext) || mime === "text/html") return "html";
-  if (ext === ".docx" || mime.includes("wordprocessingml.document")) return "docx"; if (ext === ".xlsx" || mime.includes("spreadsheetml.sheet")) return "xlsx"; if (ext === ".pptx" || mime.includes("presentationml.presentation")) return "pptx"; return null;
+  return inferNativeConversionSource(filename, mimeType);
 }
 function supplierSnapshot(response: FileConverterSuccess) { return { coreVersion: response.coreVersion, engine: response.engine, fallback: response.fallback, durationMs: response.durationMs, warnings: response.warnings.map((warning) => warning.code) }; }
 function formatBytes(bytes: number) { return bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KiB` : `${(bytes / 1024 / 1024).toFixed(1)} MiB`; }

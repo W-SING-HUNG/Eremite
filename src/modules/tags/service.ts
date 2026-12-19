@@ -1,3 +1,4 @@
+import { TagError, cleanName } from "./rules.mjs";
 import { all, one, run, transaction } from "@/platform/db/database";
 import { normalizeKey } from "@/platform/shared/normalization";
 import { now, uuidv7 } from "@/platform/shared/ids";
@@ -7,9 +8,7 @@ export type Tag = { id: string; name: string; name_key: string; color: string | 
 export type TagWithUsage = Tag & { content_count: number; action_count: number; run_count: number };
 export type TagObjectType = "content" | "action" | "automation_run";
 
-export class TagError extends Error {
-  constructor(public readonly code: "invalid_name" | "name_conflict" | "not_found" | "revision_conflict") { super(code); this.name = "TagError"; }
-}
+export { TagError } from "./rules.mjs";
 
 export function listTags() { return all<Tag>("SELECT * FROM tags ORDER BY name_key, id"); }
 
@@ -134,12 +133,6 @@ function association(type: TagObjectType) {
   if (type === "content") return { table: "content_item_tags", objectColumn: "content_item_id" };
   if (type === "action") return { table: "action_tags", objectColumn: "action_id" };
   return { table: "automation_run_tags", objectColumn: "automation_run_id" };
-}
-
-function cleanName(value: string) {
-  const name = value.normalize("NFKC").trim().replace(/\s+/gu, " ");
-  if (name.length < 1 || name.length > 64) throw new TagError("invalid_name");
-  return name;
 }
 
 function rethrowConstraint(error: unknown): never {

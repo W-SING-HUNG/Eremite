@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, CheckCircle2, ChevronLeft, ChevronRight, Download, Expand, FileClock, FileText, Info, ListPlus, Maximize2, Minus, Pencil, Plus, RotateCcw, X } from "lucide-react";
 import type { RendererControls, ViewerDescriptor, ViewerFailureCode, ViewerMode } from "@/modules/viewer/contracts";
 import { normalizeViewerPageInput, resolveViewerControlKey, viewerSessionKey } from "@/modules/viewer/controls";
+import { isEditableTarget } from "@/app/_lib/viewer-keyboard";
 import { Dialog } from "@/app/_components/ui/dialog";
 import { Menu, MenuItem } from "@/app/_components/ui/menu";
 import { ActionCreateDialog } from "@/app/_components/action/action-create-dialog";
@@ -196,7 +197,4 @@ export function formatBytes(bytes: number) {
   return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)} ${unit}`;
 }
 
-export function isEditableTarget(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || Boolean(target.closest('[role="textbox"]'));
-}
+export { isEditableTarget } from "@/app/_lib/viewer-keyboard";

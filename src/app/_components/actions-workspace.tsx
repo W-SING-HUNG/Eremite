@@ -2,15 +2,17 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Check, CheckCircle2, Circle, File as FileIcon, Flag, Link as LinkIcon, Pencil, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import { acceptActionDraftAction, replaceActionContentItemsAction, updateActionDetailsAction, updateActionStatusAction } from "@/app/actions";
+import { CalendarDays, Check, CheckCircle2, Circle, File as FileIcon, Flag, Link as LinkIcon, Pencil, Plus, RotateCcw, SquareCheckBig, Trash2, X } from "lucide-react";
+import { EmptyState, WorkspaceHeader } from "@/app/_components/ui/surface";
+import { acceptActionDraftAction as localAccept, replaceActionContentItemsAction as localRelations, updateActionDetailsAction as localDetails, updateActionStatusAction as localStatus } from "@/app/actions";
 import { trashActionAction } from "@/app/resource-actions";
 import { ActionCreateDialog } from "@/app/_components/action/action-create-dialog";
 import { ContentRelationPicker } from "@/app/_components/action/content-relation-picker";
 import { DatePicker } from "@/app/_components/action/date-picker";
 import { PriorityPicker, priorityLabel } from "@/app/_components/action/priority-picker";
 import { ProjectPicker } from "@/app/_components/action/project-picker";
-import { CommandTrigger } from "@/app/_components/workspace-shell";
+import { CommandTrigger } from "@/app/_components/command-trigger";
+import { useActionUi } from "@/app/_components/action/action-ui-context";
 import { TagPicker } from "@/app/_components/tag-picker";
 import { AlertDialog, Dialog } from "@/app/_components/ui/dialog";
 import { Menu, MenuItem } from "@/app/_components/ui/menu";
@@ -55,10 +57,16 @@ export function ActionsWorkspace({ actions, content, projects, tagsByAction, ava
   const closeCreate = () => { setCreateOpen(false); router.replace(basePath); };
   const visibleGroups = actionViewGroups(actions, viewMode, today);
   const visibleCount = visibleGroups.reduce((sum, group) => sum + group.items.length, 0);
+  const embedded = compactHeader && contextProjectId !== null;
+  const createButton = !readOnly && <button className="primary-button" type="button" onClick={() => setCreateOpen(true)}>
+    <Plus size={17} aria-hidden="true" />新建行动
+  </button>;
 
   return <section className="workspace-view actions-view">
-    {!compactHeader && <header className="workspace-toolbar"><div><h1>行动台</h1><p>聚焦现在要推进的事情。</p></div><div className="toolbar-actions"><CommandTrigger />{!readOnly && <button className="primary-button" type="button" onClick={() => setCreateOpen(true)}><Plus size={17} />新建行动</button>}</div></header>}
-    {compactHeader && !readOnly && <div className="context-toolbar"><button className="primary-button" type="button" onClick={() => setCreateOpen(true)}><Plus size={16} />新建行动</button></div>}
+    {embedded ? createButton && <div className="context-toolbar">{createButton}</div> :
+      <WorkspaceHeader title="行动台" description="安排待办事项，跟进专案进度。">
+        {!compactHeader && <CommandTrigger />}{createButton}
+      </WorkspaceHeader>}
     <div className={selected ? "workspace-split has-detail" : "workspace-split"}>
       <div className="list-workspace action-workspace-list">
         <div className="action-view-toolbar" role="group" aria-label="行动视图">
@@ -67,7 +75,8 @@ export function ActionsWorkspace({ actions, content, projects, tagsByAction, ava
           <button className={viewMode === "completed" ? "selected" : ""} aria-pressed={viewMode === "completed"} onClick={() => setViewMode("completed")}>已完成 <span>{counts.completed}</span></button>
           <button className={viewMode === "all" ? "selected" : ""} aria-pressed={viewMode === "all"} onClick={() => setViewMode("all")}>全部 <span>{actions.length}</span></button>
         </div>
-        {actions.length === 0 ? <ActionEmpty contextProjectId={contextProjectId} readOnly={readOnly} onCreate={() => setCreateOpen(true)} /> : visibleCount === 0 ? <div className="action-filter-empty"><CheckCircle2 size={30} /><h2>{viewMode === "drafts" ? "没有待确认草稿" : viewMode === "open" ? "待办已清空" : "这里还没有行动"}</h2><p>{viewMode === "drafts" ? "自动化生成的行动草稿会先出现在这里。" : viewMode === "open" ? "可以开始新的行动，或查看已完成项目。" : "切换视图查看其他行动。"}</p></div> : visibleGroups.map((group) => group.items.length > 0 && <ActionGroup key={group.title} title={group.title} actions={group.items} projects={projects} selectedId={selectedId} today={today} readOnly={readOnly} onSelect={(id, trigger) => { inspectorTriggerRef.current = trigger; setSelectedId(id); }} onHiddenAfterStatus={(id) => { if (selectedId === id && viewMode !== "all") setSelectedId(""); router.refresh(); }} />)}
+        {visibleCount === 0 ? <ActionEmpty mode={viewMode} hasActions={actions.length > 0} embedded={embedded} /> :
+          visibleGroups.map((group) => group.items.length > 0 && <ActionGroup key={group.title} title={group.title} actions={group.items} projects={projects} selectedId={selectedId} today={today} readOnly={readOnly} onSelect={(id, trigger) => { inspectorTriggerRef.current = trigger; setSelectedId(id); }} onHiddenAfterStatus={(id) => { if (selectedId === id && viewMode !== "all") setSelectedId(""); router.refresh(); }} />)}
       </div>
       {selected && <ActionInspector key={selected.id} action={selected} content={content} projects={projects} linkedIds={links.filter((link) => link.action_id === selected.id).map((link) => link.content_item_id)} tags={tagsByAction[selected.id] ?? []} availableTags={availableTags} returnTo={selectedHref(selected.id)} basePath={basePath} readOnly={readOnly} modal={narrowInspector} triggerRef={inspectorTriggerRef} onClose={() => setSelectedId("")} onRefresh={() => router.refresh()} onAccepted={() => { setViewMode("open"); router.refresh(); }} />}
     </div>
@@ -75,8 +84,16 @@ export function ActionsWorkspace({ actions, content, projects, tagsByAction, ava
   </section>;
 }
 
-function ActionEmpty({ contextProjectId, readOnly, onCreate }: { contextProjectId: string | null; readOnly: boolean; onCreate: () => void }) {
-  return <div className="empty-workspace"><Check size={34} /><h2>还没有行动</h2><p>{contextProjectId ? "在当前专案创建的行动也会出现在全局行动台。" : "写下下一件要推进的事。"}</p>{!readOnly && <button className="primary-button" onClick={onCreate}>新建行动</button>}</div>;
+function ActionEmpty({ mode, hasActions, embedded }: { mode: ActionViewMode; hasActions: boolean; embedded: boolean }) {
+  const messages = {
+    drafts: ["没有待确认草稿", "自动化生成的行动草稿会在此等待确认。"],
+    completed: ["暂无已完成的行动", "标记为已完成的行动会保留在这里。"],
+    open: ["待办已清空", "当前没有待办事项。可在「全部」中查看其他行动。"],
+    all: ["还没有行动", embedded ? "此专案下的行动也会显示在行动台。" : "选择「新建行动」，设置截止日期、优先级或关联资料。"],
+  };
+  const [title, description] = messages[mode === "open" && !hasActions ? "all" : mode];
+  const EmptyIcon = mode === "open" && hasActions ? CheckCircle2 : SquareCheckBig;
+  return <EmptyState icon={EmptyIcon} title={title} description={description} announce />;
 }
 
 function ActionGroup({ title, actions, projects, selectedId, today, readOnly, onSelect, onHiddenAfterStatus }: {
@@ -86,6 +103,7 @@ function ActionGroup({ title, actions, projects, selectedId, today, readOnly, on
 }
 
 function ActionRow({ action, projectName, selected, today, readOnly, onSelect, onStatusChanged }: { action: ActionItem; projectName: string; selected: boolean; today: string; readOnly: boolean; onSelect: (trigger: HTMLButtonElement) => void; onStatusChanged: () => void }) {
+  const updateActionStatusAction = useActionUi()?.commands.status ?? localStatus;
   const draft = action.status === "draft";
   const done = action.status === "done";
   return <div className={`action-row${draft ? " draft" : ""}${selected ? " selected" : ""}`} role="listitem">
@@ -94,7 +112,7 @@ function ActionRow({ action, projectName, selected, today, readOnly, onSelect, o
     </MutationForm>}
     <button className="action-row-main" type="button" aria-pressed={selected} onClick={(event) => onSelect(event.currentTarget)}>
       <span className="action-row-copy"><strong title={action.title}>{action.title}</strong><span className="action-row-meta">{action.due_date && <span className={action.due_date < today && !done && !draft ? "action-due overdue" : "action-due"}><CalendarDays size={12} />{draft ? formatCalendarDate(action.due_date) : formatDueDate(action.due_date, today)}</span>}{action.priority !== "normal" && <span className={`action-priority priority-${action.priority}`}><Flag size={12} />{priorityLabel[action.priority]}</span>}<span className="action-project">{projectName}</span></span></span>
-      {action.source_count > 0 && <span className="action-source-count" aria-label={`关联 ${action.source_count} 条资料`}>{action.source_count}</span>}
+      {action.source_count > 0 && <span className="action-source-count" aria-label={`关联 ${action.source_count} 条资料`} title={`关联 ${action.source_count} 条资料`}><LinkIcon size={14} aria-hidden="true" />{action.source_count}</span>}
     </button>
   </div>;
 }
@@ -102,13 +120,19 @@ function ActionRow({ action, projectName, selected, today, readOnly, onSelect, o
 function ActionInspector({ action, content, projects, linkedIds, tags, availableTags, returnTo, basePath, readOnly, modal, triggerRef, onClose, onRefresh, onAccepted }: {
   action: ActionItem; content: ContentPickerItem[]; projects: Project[]; linkedIds: string[]; tags: Tag[]; availableTags: Tag[]; returnTo: string; basePath: string; readOnly: boolean; modal: boolean; triggerRef: RefObject<HTMLButtonElement | null>; onClose: () => void; onRefresh: () => void; onAccepted: () => void;
 }) {
+  const ui = useActionUi();
+  const acceptActionDraftAction = ui?.commands.accept ?? localAccept;
+  const replaceActionContentItemsAction = ui?.commands.relations ?? localRelations;
+  const updateActionDetailsAction = ui?.commands.details ?? localDetails;
+  const updateActionStatusAction = ui?.commands.status ?? localStatus;
   const [title, setTitle] = useState(action.title);
   const [priority, setPriority] = useState<ActionPriority>(action.priority);
   const [dueDate, setDueDate] = useState(action.due_date ?? "");
   const [projectId, setProjectId] = useState(action.project_id ?? "");
   const [revision, setRevision] = useState(action.revision);
   const [relations, setRelations] = useState(() => content.filter((item) => linkedIds.includes(item.id)));
-  const [savedRelationIds, setSavedRelationIds] = useState(linkedIds);
+  const [savedRelationIds, setSavedRelationIds] = useState(() => relations.map((item) => item.id));
+  const relationRevision = useRef(action.revision);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   const [failure, setFailure] = useState<MutationFailure | null>(null);
@@ -117,8 +141,15 @@ function ActionInspector({ action, content, projects, linkedIds, tags, available
   const relationDirty = [...relations.map((item) => item.id)].sort().join("\u0000") !== [...savedRelationIds].sort().join("\u0000");
   const projectName = projects.find((project) => project.id === projectId)?.name ?? "未归入专案";
 
-  useEffect(() => { setTitle(action.title); setPriority(action.priority); setDueDate(action.due_date ?? ""); setProjectId(action.project_id ?? ""); setRevision(action.revision); setFailure(null); }, [action.id, action.revision, action.title, action.priority, action.due_date, action.project_id]);
-  useEffect(() => { const next = content.filter((item) => linkedIds.includes(item.id)); setRelations(next); setSavedRelationIds(linkedIds); }, [action.id, content, linkedIds.join("\u0000")]);
+  useEffect(() => { if (ui && (renameOpen || pendingRef.current)) return; setTitle(action.title); setPriority(action.priority); setDueDate(action.due_date ?? ""); setProjectId(action.project_id ?? ""); setRevision(action.revision); setFailure(null); }, [action.id, action.revision, action.title, action.priority, action.due_date, action.project_id, Boolean(ui && renameOpen)]);
+  useEffect(() => {
+    if (ui && relationDirty) return;
+    const ids = new Set(linkedIds);
+    const next = content.filter((item) => ids.has(item.id));
+    relationRevision.current = action.revision;
+    setRelations(next);
+    setSavedRelationIds(next.map((item) => item.id));
+  }, [action.id, action.revision, content, linkedIds.join("\u0000"), Boolean(ui && relationDirty)]);
 
   const updateDetails = async (next: { title?: string; priority?: ActionPriority; dueDate?: string; projectId?: string }, label: string) => {
     if (pendingRef.current) return false;
@@ -142,12 +173,14 @@ function ActionInspector({ action, content, projects, linkedIds, tags, available
       {readOnly ? <MetadataRead icon={<Flag size={15} />} label="优先级" value={priorityLabel[priority]} /> : <PriorityPicker value={priority} disabled={pending} onValueChange={async (next) => { const previous = priority; setPriority(next); if (!await updateDetails({ priority: next }, "优先级已更新")) setPriority(previous); }} />}
       {readOnly ? <MetadataRead label="专案" value={projectName} /> : <ProjectPicker projects={projects} value={projectId} disabled={pending} onValueChange={async (next) => { const previous = projectId; setProjectId(next); if (!await updateDetails({ projectId: next }, "所属专案已更新")) setProjectId(previous); }} />}
     </div>{failure && <div className="mutation-feedback" role="alert"><span>{failure.message}</span>{failure.code === "conflict" && <button className="quiet-button" type="button" onClick={onRefresh}>载入最新内容</button>}</div>}</section>
-    <section className="action-inspector-section"><header><h3>关联资料</h3><span>{relations.length}</span></header>{relations.length === 0 ? <p className="inspector-placeholder">未关联资料</p> : <div className="linked-materials">{relations.map((item) => <a href={item.kind === "file" ? `/viewer/${item.id}` : item.source_url ?? "#"} target={item.kind === "file" ? undefined : "_blank"} rel={item.kind === "file" ? undefined : "noreferrer"} key={item.id}>{item.kind === "file" ? <FileIcon size={15} /> : <LinkIcon size={15} />}<span>{item.title}</span></a>)}</div>}
-      {!readOnly && <MutationForm action={replaceActionContentItemsAction} className="action-relation-editor" successMessage="关联资料已更新" onSuccess={saveRelationSuccess} onConflict={onRefresh}>{({ pending: relationPending }) => <><input type="hidden" name="id" value={action.id} /><input type="hidden" name="revision" value={revision} /><ContentRelationPicker selected={relations} onChange={setRelations} projects={projects} disabled={relationPending} />{relationDirty && <div className="inline-save-bar"><button className="quiet-button" type="button" onClick={() => setRelations(content.filter((item) => savedRelationIds.includes(item.id)))}>取消</button><button className="primary-button" disabled={relationPending}>{relationPending ? "正在保存…" : "保存关联"}</button></div>}</>}</MutationForm>}
+    <section className="action-inspector-section"><header><h3>关联资料</h3><span>{relations.length}</span></header>{relations.length === 0 ? <p className="inspector-placeholder">未关联资料</p> : <div className="linked-materials">{relations.map((item) => <a href={item.kind === "file" ? (ui?.viewerHref(item.id) ?? `/viewer/${item.id}`) : item.source_url ?? "#"} onClick={item.kind === "file" && ui ? (event) => { event.preventDefault(); ui.openViewer(item.id); } : undefined} target={item.kind === "file" ? undefined : "_blank"} rel={item.kind === "file" ? undefined : "noreferrer"} key={item.id}>{item.kind === "file" ? <FileIcon size={15} /> : <LinkIcon size={15} />}<span>{item.title}</span></a>)}</div>}
+      {!readOnly && <MutationForm action={replaceActionContentItemsAction} className="action-relation-editor" successMessage="关联资料已更新" onSuccess={saveRelationSuccess} onConflict={onRefresh}>{({ pending: relationPending }) => <><input type="hidden" name="id" value={action.id} /><input type="hidden" name="revision" value={ui ? relationRevision.current : revision} /><ContentRelationPicker selected={relations} onChange={setRelations} projects={projects} disabled={relationPending} />{relationDirty && <div className="inline-save-bar"><button className="quiet-button" type="button" onClick={() => setRelations(content.filter((item) => savedRelationIds.includes(item.id)))}>取消</button><button className="primary-button" disabled={relationPending}>{relationPending ? "正在保存…" : "保存关联"}</button></div>}</>}</MutationForm>}
     </section>
     <TagPicker type="action" objectId={action.id} assigned={tags} available={availableTags} returnTo={returnTo} readOnly={readOnly} />
     <Dialog open={!readOnly && renameOpen} onClose={() => setRenameOpen(false)} title="重命名行动" className="compact-dialog"><MutationForm action={updateActionDetailsAction} className="drawer-form" successMessage="行动名称已更新" onSuccess={({ revision: nextRevision }) => { setRevision(nextRevision); setTitle(title.trim()); setRenameOpen(false); onRefresh(); }} onConflict={onRefresh}>{({ pending: renamePending }) => <><input type="hidden" name="id" value={action.id} /><input type="hidden" name="revision" value={revision} /><input type="hidden" name="priority" value={priority} /><input type="hidden" name="dueDate" value={dueDate} /><input type="hidden" name="projectId" value={projectId} /><label className="ui-field"><span>名称</span><input data-dialog-initial-focus name="title" value={title} onChange={(event) => setTitle(event.target.value)} required disabled={renamePending} /></label><div className="dialog-actions"><button className="quiet-button" type="button" onClick={() => { setTitle(action.title); setRenameOpen(false); }} disabled={renamePending}>取消</button><button className="primary-button" disabled={renamePending}>保存</button></div></>}</MutationForm></Dialog>
-    <AlertDialog open={!readOnly && trashOpen} onClose={() => setTrashOpen(false)} title="将行动移到回收站？" description="行动会从行动台与专案视图隐藏，可从回收站恢复。" className="danger-dialog"><form action={trashActionAction} className="drawer-form"><input type="hidden" name="id" value={action.id} /><input type="hidden" name="revision" value={revision} /><input type="hidden" name="returnTo" value={basePath} /><p className="confirmation-name">{title}</p><div className="dialog-actions"><button data-dialog-initial-focus className="quiet-button" type="button" onClick={() => setTrashOpen(false)}>取消</button><button className="danger-button"><Trash2 size={15} />移到回收站</button></div></form></AlertDialog>
+    <AlertDialog open={!readOnly && trashOpen} onClose={() => setTrashOpen(false)} title="将行动移到回收站？" description="行动会从行动台与专案视图隐藏，可从回收站恢复。" className="danger-dialog">{ui ? <MutationForm action={ui.commands.trash} className="drawer-form" onSuccess={onClose} onConflict={onRefresh}>
+      {({ pending }) => <><input type="hidden" name="id" value={action.id} /><input type="hidden" name="revision" value={revision} /><p className="confirmation-name">{title}</p><div className="dialog-actions"><button data-dialog-initial-focus className="quiet-button" type="button" onClick={() => setTrashOpen(false)} disabled={pending}>取消</button><button className="danger-button" disabled={pending}><Trash2 size={15} />移到回收站</button></div></>}
+    </MutationForm> : <form action={trashActionAction} className="drawer-form"><input type="hidden" name="id" value={action.id} /><input type="hidden" name="revision" value={revision} /><input type="hidden" name="returnTo" value={basePath} /><p className="confirmation-name">{title}</p><div className="dialog-actions"><button data-dialog-initial-focus className="quiet-button" type="button" onClick={() => setTrashOpen(false)}>取消</button><button className="danger-button"><Trash2 size={15} />移到回收站</button></div></form>}</AlertDialog>
   </ResponsiveInspector>;
 }
 

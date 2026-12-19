@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile, mkdtemp, rm } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -54,10 +53,8 @@ try {
 
   const port = await reservePort();
   const baseUrl = `http://127.0.0.1:${port}`;
-  const requireFromProject = createRequire(path.join(repositoryRoot, "package.json"));
-  const nextBinary = requireFromProject.resolve("next/dist/bin/next");
   const output = [];
-  server = spawn(process.execPath, [nextBinary, "start", "-H", "127.0.0.1", "-p", String(port)], {
+  server = spawn(process.execPath, ['scripts/run-next.mjs', "start", "-H", "127.0.0.1", "-p", String(port)], {
     cwd: repositoryRoot,
     env: { ...process.env, NODE_ENV: "production", EREMITE_DATA_DIR: temporaryDataDirectory, EREMITE_NEXT_DIST_DIR: ".next" },
     stdio: ["ignore", "pipe", "pipe"],
@@ -144,8 +141,15 @@ try {
   const partial = await fetch(`${baseUrl}/files/${pdfId}/content`, { headers: { ...auth, range: "bytes=0-3" } });
   assert.equal(partial.status, 206);
   assert.equal(partial.headers.get("content-range"), `bytes 0-3/${(await inboxFileSize(pdfId))}`);
-  assert.equal(partial.headers.get("content-length"), "4");
-  assert.equal(Buffer.from(await partial.arrayBuffer()).toString("ascii"), "%PDF");
+  // The patched App Router strips forwarded framing headers. For loopback
+  // HTTP/1.1 a single-range result must have unambiguous framing either way.
+  const lengthHeader = partial.headers.get("content-length");
+  const transferEncoding = partial.headers.get("transfer-encoding");
+  if (lengthHeader === null) assert.equal(transferEncoding, "chunked");
+  else { assert.equal(lengthHeader, "4"); assert.equal(transferEncoding, null); }
+  const rangeBytes = Buffer.from(await partial.arrayBuffer());
+  assert.equal(rangeBytes.byteLength, 4);
+  assert.equal(rangeBytes.toString("ascii"), "%PDF");
   assertSecurityHeaders(partial, "inline", "application/pdf");
 
   const head = await fetch(`${baseUrl}/files/${pdfId}/content`, { method: "HEAD", headers: auth });
@@ -221,11 +225,15 @@ try {
   }
 } finally {
   if (server && server.exitCode === null) {
-    server.kill();
-    await Promise.race([new Promise((resolve) => server.once("exit", resolve)), new Promise((resolve) => setTimeout(resolve, 5_000))]);
+    const exited = new Promise(resolve => server.once("exit", resolve));
+    if (process.platform === 'win32') {
+      const stopped = spawnSync('taskkill.exe', ['/PID', String(server.pid), '/T', '/F'], { windowsHide: true, encoding: 'utf8' });
+      assert.equal(stopped.status, 0, stopped.stderr);
+    } else server.kill();
+    await exited;
   }
   if (databaseModule) databaseModule.db().close();
-  await rm(temporaryDataDirectory, { recursive: true, force: true });
+  await rm(temporaryDataDirectory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 }
 
 async function databaseCount(dataDirectory, table) {

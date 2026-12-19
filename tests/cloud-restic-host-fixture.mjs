@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import {createWriteStream,writeFileSync,chownSync,chmodSync} from 'node:fs';
+import path from 'node:path';import net from 'node:net';import http from 'node:http';
+import {spawn} from 'node:child_process';import {pathToFileURL} from 'node:url';
+import {cloudEnvironment,cloudNodeArguments,verifyCloudArtifact} from '../scripts/cloud-start.mjs';
+export async function startResticTestHost({artifactRoot,dataDirectory,datasetId,keysFile,proxyFile,proxyToken,directory,label,origin='https://restic-test.example.test',runtimeExecutable=process.execPath,uid,gid}){
+ const identity=verifyCloudArtifact(artifactRoot),socket=net.createServer();await new Promise(resolve=>socket.listen(0,'127.0.0.1',resolve));const port=socket.address().port;await new Promise(resolve=>socket.close(resolve));
+ const parsed=new URL(origin),hook=path.join(directory,'stop-'+label+'.mjs');writeFileSync(hook,"process.on('message',message=>{if(message==='stop')process.exit(0);});\n",{mode:0o600});
+ if(uid!==undefined){chownSync(hook,0,gid);chmodSync(hook,0o640);}
+ const environment=cloudEnvironment({SystemRoot:process.env.SystemRoot,WINDIR:process.env.WINDIR,ComSpec:process.env.ComSpec,EREMITE_RUNTIME_TARGET:'cloud',EREMITE_DATA_DIR:dataDirectory,EREMITE_DATASET_ID:datasetId,EREMITE_PROTECTED_LOCAL_ROOTS:process.env.EREMITE_PROTECTED_LOCAL_ROOTS,PUBLIC_ORIGIN:origin,EREMITE_CLOUD_KEYS_FILE:keysFile,EREMITE_CLOUD_PROXY_TOKEN_FILE:proxyFile,PORT:String(port)},directory);
+ const log=createWriteStream(path.join(directory,'host-'+label+'.log'),{mode:0o600}),child=spawn(runtimeExecutable,[...cloudNodeArguments,'--import',pathToFileURL(hook).href,path.join(artifactRoot,'server.js')],{cwd:directory,env:environment,stdio:['ignore','pipe','pipe','ipc'],windowsHide:true,...(uid===undefined?{}:{uid,gid})});child.stdout.pipe(log,{end:false});child.stderr.pipe(log,{end:false});
+ let ended=false;const closed=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(exitCode,signal)=>{ended=true;log.end();resolve({exitCode,signal});});});closed.catch(()=>{});
+ function request(route,{method='GET',body,headers={},trusted=true}={}){return new Promise((resolve,reject)=>{const content=body===undefined?undefined:Buffer.from(JSON.stringify(body));const defaults=trusted?{Host:parsed.host,'X-Forwarded-Host':parsed.host,'X-Forwarded-Proto':'https','X-Forwarded-Port':parsed.port||'443','X-Forwarded-For':'198.51.100.9','X-Eremite-Proxy-Token':proxyToken,'X-Eremite-Client-Release':identity.sourceSha256}:{};const call=http.request({hostname:'127.0.0.1',port,path:route,method,agent:false,headers:{...defaults,...(content===undefined?{}:{Origin:origin,'Content-Type':'application/json','Content-Length':content.length}),...headers}},response=>{const chunks=[];let size=0;response.on('data',bytes=>{size+=bytes.length;if(size>4*1048576){call.destroy(Error('restic_test_response_limit'));return;}chunks.push(bytes);});response.on('end',()=>{const bytes=Buffer.concat(chunks);let json;try{json=JSON.parse(bytes.toString('utf8'));}catch{}resolve({status:response.statusCode,headers:response.headers,bytes,json});});});call.on('error',reject);call.setTimeout(15000,()=>call.destroy(Error('restic_test_http_timeout')));if(content)call.write(content);call.end();});}
+ async function stop(){if(ended)return closed;child.send('stop');let timer;const timed=new Promise(resolve=>{timer=setTimeout(()=>resolve(null),15000);});const result=await Promise.race([closed,timed]);clearTimeout(timer);if(result)return result;child.kill('SIGKILL');return closed;}
+ let ready=false;for(let count=0;count<600&&!ended;count++){try{ready=(await request('/healthz',{trusted:false})).status===200;if(ready)break;}catch{}await new Promise(resolve=>setTimeout(resolve,50));}
+ if(!ready){await stop();throw Error('real restored/source Host did not become ready');}
+ return{request,stop,identity,pid:child.pid,port,origin,uid:uid??process.getuid?.()};
+}
+export async function loginResticTestHost(host,{login,password,secret,TOTP,Secret}){
+ const first=await host.request('/api/auth/login',{method:'POST',body:{login,password}});assert.equal(first.status,200,'real password challenge');
+ const token=new TOTP({secret:Secret.fromBase32(secret),digits:6,period:30}).generate();const second=await host.request('/api/auth/challenge',{method:'POST',body:{challengeToken:first.json.challengeToken,totp:token}});assert.equal(second.status,200,'real MFA challenge');
+ const cookie=second.headers['set-cookie']?.[0]?.split(';')[0];assert.equal(typeof cookie==='string'&&/^__Host-eremite_session=[A-Za-z0-9_-]{43}$/u.test(cookie),true,'secure opaque cookie shape');return{Cookie:cookie,'X-Eremite-CSRF':second.json.csrfToken};
+}

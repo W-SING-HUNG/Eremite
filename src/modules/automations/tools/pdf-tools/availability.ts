@@ -1,3 +1,6 @@
+import { assertLocalRuntime } from "@/platform/runtime/target.mjs";
+
+assertLocalRuntime();
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { PDF_TOOLS_QPDF_VERSION } from "@/modules/automations/tools/pdf-tools/authority";

@@ -14,6 +14,7 @@ const waitForNextTimestamp = () => new Promise((resolve) => setTimeout(resolve, 
 try {
   await cp(path.join(repositoryRoot, "db"), path.join(temporaryRoot, "db"), { recursive: true });
   process.chdir(temporaryRoot);
+  process.env.EREMITE_DATA_DIR = path.join(temporaryRoot, "workspace");
 
   databaseModule = await import("@/platform/db/database");
   const inbox = await import("@/modules/inbox/service");

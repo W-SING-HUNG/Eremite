@@ -52,7 +52,7 @@ try {
   });
   const assertOutputs = (result, expectedProject, expectedFolder, expectedSignatures) => {
     const payload = outputOf(result);
-    assert.equal(payload.supplier.qpdfVersion, "12.4.0");
+    assert.equal(payload.supplier.qpdfVersion, "12.4.3");
     assert.equal(payload.outputs.length, expectedSignatures.length);
     payload.outputs.forEach((output, index) => {
       const summary = inbox.getContentItemSummary(output.contentId);

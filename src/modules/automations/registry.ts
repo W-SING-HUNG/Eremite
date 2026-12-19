@@ -1,3 +1,6 @@
+import { assertLocalRuntime } from "@/platform/runtime/target.mjs";
+
+assertLocalRuntime();
 import { CONTENT_TO_ACTION_DRAFTS_TOOL_ID, FILE_CONVERTER_TOOL_ID, PDF_TOOLS_TOOL_ID, getToolMetadata, listTools, searchToolCommands, toolCatalog } from "@/modules/automations/tools/catalog";
 import { contentToActionDraftsServerTool } from "@/modules/automations/tools/content-to-action-drafts";
 import { fileConverterServerTool } from "@/modules/automations/tools/file-converter/server-tool";

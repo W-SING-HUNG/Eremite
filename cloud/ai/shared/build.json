@@ -1,0 +1,62 @@
+{
+  "cloud/ai/shared/runtime-engine.mjs": {
+    "source": "src/modules/ai/runtime-engine.ts",
+    "sourceSha256": "511f816d75c6bd9c26e8d3b374426d0882f2bea24427e4a7207391b9efc270bf",
+    "sha256": "087e5c37bf39cb47db3c52e7d22eefe6960d2cd7b4a3ef8a47bb29344a7ce922"
+  },
+  "cloud/ai/shared/provider-engine.mjs": {
+    "source": "src/modules/ai/provider-engine.ts",
+    "sourceSha256": "84ada539f87b51ed6d3b5b86e3016e5a375a42533673cd3e7fb237796a3d8f97",
+    "sha256": "94b3fa46074219e950a1fd2eb9f2ee40b49784bcb6e1097f467a6f31bac50af4"
+  },
+  "cloud/ai/shared/contracts.mjs": {
+    "source": "src/modules/ai/contracts.ts",
+    "sourceSha256": "f2ba9cdfa0a5f62c57c43584d877b2f110d04be4158c9eb8aa4cf8107513f491",
+    "sha256": "e0f43c8036df66db51b94f44bbfc459fddb93635b125f8b68b5f39d7781b9de6"
+  },
+  "cloud/ai/shared/tools.mjs": {
+    "source": "src/modules/ai/tools.ts",
+    "sourceSha256": "1a713ec23c946b72eeea06d8a5f9f822032e4cd35eeb7f5518860678b532eab7",
+    "sha256": "de318a9c97fd965757a3f78cb5d542742702f187eb033e5789670a7dbacdfade"
+  },
+  "cloud/ai/shared/chat-contracts.mjs": {
+    "source": "src/modules/ai/chat-contracts.ts",
+    "sourceSha256": "826452bd127c6cdd081aa300e4b3a953a105b59d32cd54c57fe8cc6d770c471f",
+    "sha256": "2d0dac16d19c587bc108158192f2b50f918cc8d29ece3f5cac7aa3fecad54d3d"
+  },
+  "cloud/ai/shared/draft-policy.mjs": {
+    "source": "src/modules/ai/draft-policy.ts",
+    "sourceSha256": "7a95ae9f5dee28b044dfa7dd1a88c8a12b77e7ac8577810a37c66b0b5d61a249",
+    "sha256": "843f069ea4eb79d923b0256cb9be103bd64e8880e2934abb41468cd0a9c2a912"
+  },
+  "cloud/ai/shared/update-policy.mjs": {
+    "source": "src/modules/ai/update-policy.ts",
+    "sourceSha256": "34fcda99db7ab383b29221aef3b6c746d453cffe4f5724518cdf6098b6b1b85f",
+    "sha256": "c3fdd57b708df799e03843d4d46fe2f9ca7606c59cc6976998e386dd9d09c95f"
+  },
+  "cloud/ai/shared/document-session.mjs": {
+    "source": "src/modules/ai/document-session.ts",
+    "sourceSha256": "d4cf1c9827fcc510d938953b8821310d90f06dd822ce96b39afbbe05106dd72c",
+    "sha256": "e26e4f3d7523a3123a5ce0dc10f06867b940dfb00f7d399dba0e1a3eb4b785d3"
+  },
+  "cloud/ai/shared/document-runtime.mjs": {
+    "source": "src/platform/files/document-reader.ts",
+    "sourceSha256": "a64935b53084a75b1655978cecb5b9bd4f4514993e16015c0675326c3e795044",
+    "sha256": "9062faee70139c54f1bd8d1c77c6bd76d0249b4b13de445a4fa78a3bd6e40ddb"
+  },
+  "cloud/ai/shared/document-contracts.mjs": {
+    "source": "src/platform/files/document-contracts.ts",
+    "sourceSha256": "5cc12185901a1e1d880ff694eaebb8204a730951b7bb55ec3394a58124684022",
+    "sha256": "6eb22c916a165057ec775210b17423baca76e063942de3c50d8bf87f2f2b42cd"
+  },
+  "cloud/ai/shared/tool-proposal-artifact.mjs": {
+    "source": "src/app/_services/ask-eremite-tool-proposal-artifact.ts",
+    "sourceSha256": "90d9bd21c35485feaca7dd0dd45a2d93687a3985fedc80725e2b0f4f3b2bbb7d",
+    "sha256": "46c1eb5279847291b50a6f853383be123177523a4491012efbd48a5d8139515e"
+  },
+  "cloud/ai/shared/tool-catalog.mjs": {
+    "source": "src/modules/automations/tools/catalog.ts",
+    "sourceSha256": "a6c2a9ef56fb93384c938b005368ea8bc0b29b7ae61fb98d6689f89f9a0b764c",
+    "sha256": "12978ae68a542354d8295221500f3be278241103d976b99aef4158a639d7b43a"
+  }
+}

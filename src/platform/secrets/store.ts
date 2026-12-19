@@ -1,4 +1,7 @@
 import "server-only";
+import { assertLocalRuntime } from "@/platform/runtime/target.mjs";
+
+assertLocalRuntime();
 
 import { createHash } from "node:crypto";
 import path from "node:path";

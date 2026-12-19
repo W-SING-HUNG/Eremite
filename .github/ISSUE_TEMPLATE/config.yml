@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Report a security vulnerability privately
+  - name: 安全问题 · Report a vulnerability
     url: https://github.com/W-SING-HUNG/Eremite/security/advisories/new
-    about: Do not post security details in public Issues. Use Private Vulnerability Reporting and synthetic, sanitized reproductions.
-  - name: Usage and support
+    about: 向维护者私密报告安全问题。
+  - name: 使用帮助 · Support
     url: https://github.com/W-SING-HUNG/Eremite/blob/main/SUPPORT.md
-    about: Read the support guidance before opening a bug or usage question.
+    about: 查阅安装、使用与恢复指南。

@@ -1,20 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, File as FileIcon, Link as LinkIcon, LoaderCircle, Search, WandSparkles, X } from "lucide-react";
 import { executeAutomationToolAction } from "@/app/actions";
+import { AlertDialog } from "@/app/_components/ui/dialog";
+import { useWorkspaceTools,type WorkspaceToolOption } from "./workspace-tools-context";
 import { MutationForm } from "@/app/_components/ui/mutation-form";
 import { showToast } from "@/app/_components/ui/toast";
-import type { ContentPickerItem } from "@/modules/inbox/service";
 import { CONTENT_TO_ACTION_DRAFTS_TOOL_ID } from "@/modules/automations/tools/catalog";
 
-type ToolContentOption = ContentPickerItem & { project_name?: string | null };
+type ToolContentOption = WorkspaceToolOption;
 
 export function ContentToActionDraftsLauncher({ contextProjectId, readOnly, onRun }: {
   contextProjectId: string | null; readOnly: boolean; onRun: (runId: string) => void;
 }) {
   const router = useRouter();
+  const workspace=useWorkspaceTools();
+  const formId=useId();
+  const [confirmOpen,setConfirmOpen]=useState(false);
   const [operationId, setOperationId] = useState("");
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<ToolContentOption[]>([]);
@@ -36,9 +40,9 @@ export function ContentToActionDraftsLauncher({ contextProjectId, readOnly, onRu
     const controller = new AbortController(); const timer = window.setTimeout(async () => {
       setLoading(true); setFailed(false);
       try {
-        const response = await fetch(optionsUrl({ query, constrainProject, projectId: lockedProjectId }), { signal: controller.signal });
-        if (!response.ok) throw new Error("options_failed");
-        const payload = await response.json() as { items: ToolContentOption[]; nextCursor: string | null };
+        const input={query,constrainProject,projectId:lockedProjectId};
+        const payload = workspace ? await workspace.options(input,controller.signal) : await fetch(optionsUrl(input),{signal:controller.signal})
+          .then(response=>{if(!response.ok)throw Error("options_failed");return response.json() as Promise<{items:ToolContentOption[];nextCursor:string|null}>;});
         setItems(payload.items); setNextCursor(payload.nextCursor);
       } catch (error) {
         if (!(error instanceof Error && error.name === "AbortError")) { setFailed(true); setItems([]); setNextCursor(null); }
@@ -51,16 +55,16 @@ export function ContentToActionDraftsLauncher({ contextProjectId, readOnly, onRu
   const loadMore = async () => {
     if (!nextCursor || loadingMore) return; setLoadingMore(true); setFailed(false);
     try {
-      const response = await fetch(optionsUrl({ query, constrainProject, projectId: lockedProjectId, cursor: nextCursor }));
-      if (!response.ok) throw new Error("options_failed");
-      const payload = await response.json() as { items: ToolContentOption[]; nextCursor: string | null };
+      const input={query,constrainProject,projectId:lockedProjectId,cursor:nextCursor};
+      const payload = workspace ? await workspace.options(input) : await fetch(optionsUrl(input))
+        .then(response=>{if(!response.ok)throw Error("options_failed");return response.json() as Promise<{items:ToolContentOption[];nextCursor:string|null}>;});
       setItems((current) => [...current, ...payload.items.filter((item) => !current.some((entry) => entry.id === item.id))]);
       setNextCursor(payload.nextCursor);
     } catch { setFailed(true); } finally { setLoadingMore(false); }
   };
 
   if (readOnly) return <p className="lifecycle-banner">当前专案已归档，不能启动新运行。</p>;
-  return <MutationForm action={executeAutomationToolAction} className="tool-launcher-form" onSuccess={({ objectId, status }) => {
+  return <MutationForm id={formId} action={workspace?.execute??executeAutomationToolAction} className="tool-launcher-form" onSuccess={({ objectId, status }) => {
     setOperationId(crypto.randomUUID());
     if (status === "failed") {
       const message = "生成行动草稿时发生错误，未创建任何新草稿。";
@@ -73,6 +77,7 @@ export function ContentToActionDraftsLauncher({ contextProjectId, readOnly, onRu
     <input type="hidden" name="toolId" value={CONTENT_TO_ACTION_DRAFTS_TOOL_ID} />
     {constrainProject && <input type="hidden" name="projectId" value={lockedProjectId ?? ""} />}
     {selected.map((item) => <input type="hidden" name="contentItemIds" value={item.id} key={item.id} />)}
+    {workspace && selected.map(item=><input key={item.id} type="hidden" name="expectedRevisions" value={JSON.stringify({id:item.id,revision:item.revision})} />)}
     <div className="tool-selection-summary"><span>{contextProjectId ? "当前专案" : selected.length ? lockedProjectId ? `已锁定：${lockedProjectName ?? "当前专案"}` : "已锁定：未归入专案" : "选择第一条资料后自动确定专案范围"}</span><strong>{selected.length} 条</strong></div>
     {selected.length > 0 && <div className="tool-selection-chips" aria-label="已选择资料">{selected.map((item) => <span key={item.id}>{item.title}<button type="button" onClick={() => toggle(item)} aria-label={`移除 ${item.title}`} disabled={pending}><X size={12} /></button></span>)}</div>}
     <label className="tool-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索可用资料" aria-label="搜索可用资料" disabled={pending} /></label>
@@ -85,7 +90,11 @@ export function ContentToActionDraftsLauncher({ contextProjectId, readOnly, onRu
       </button>)}
     </div>
     {nextCursor && <button className="quiet-button" type="button" onClick={loadMore} disabled={pending || loadingMore}>{loadingMore ? "正在载入…" : "载入更多"}</button>}
-    <button className="primary-button tool-run-button" disabled={pending || !operationId || selected.length === 0}>{pending ? <><LoaderCircle className="ui-spin" size={16} />正在生成草稿…</> : <><WandSparkles size={16} />生成草稿</>}</button>
+    <button type={workspace?"button":"submit"} onClick={workspace?()=>setConfirmOpen(true):undefined} className="primary-button tool-run-button" disabled={pending || !operationId || selected.length === 0}>{pending ? <><LoaderCircle className="ui-spin" size={16} />正在生成草稿…</> : <><WandSparkles size={16} />生成草稿</>}</button>
+    {workspace && <AlertDialog open={confirmOpen} onClose={()=>setConfirmOpen(false)} title="生成行动草稿？" description="根据确认的资料版本运行。结果会保存为待确认的行动草稿。">
+      <button type="button" className="quiet-button" onClick={()=>setConfirmOpen(false)}>返回</button>
+      <button type="submit" form={formId} className="primary-button" onClick={()=>setConfirmOpen(false)} disabled={pending}>确认生成草稿</button>
+    </AlertDialog>}
     {runFailure && <div className="mutation-feedback" role="alert"><span>{runFailure}</span></div>}
   </>}</MutationForm>;
 }

@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createIdentity } from '../cloud/identity/identity.mjs';
+import { withWorkspaceTransaction } from '../cloud/runtime/workspace.mjs';
+import { createCoreServices } from '../cloud/modules/core.mjs';
+
+const root = mkdtempSync(path.join(tmpdir(), 'eremite-cloud-actions-tags-'));
+const db = new DatabaseSync(path.join(root, 'synthetic.sqlite'));
+let assertions = 0;
+const equal = (actual, expected) => { assert.deepEqual(actual, expected); assertions++; };
+const ok = value => { assert.ok(value); assertions++; };
+const rejects = (callback, code, status) => { assert.throws(callback, failure => failure.code === code && (status === undefined || failure.status === status)); assertions++; };
+let clock = Date.now();
+const keys = { activeKeyId: 'v1', keys: new Map([['v1', Buffer.alloc(32, 7)]]) };
+const contexts = [];
+try {
+  db.exec('PRAGMA foreign_keys=ON;PRAGMA trusted_schema=OFF');
+  db.exec(readFileSync(new URL('../cloud/migrations/0002_identity.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../cloud/migrations/0003_workspace.sql', import.meta.url), 'utf8'));
+  const identity = createIdentity(db, keys, { now: () => clock });
+  for (let n = 1; n <= 2; n++) {
+    const token = randomBytes(32).toString('base64url');
+    db.prepare("INSERT INTO accounts(id,login,password_record,status,mfa_cipher,created_at) VALUES(?,?,?,'active',?,?)").run('user-' + n, 'fixture-' + n, 'synthetic-no-password-auth', 'synthetic-no-mfa-auth', clock);
+    db.prepare('INSERT INTO workspaces VALUES(?,?,?)').run('space-' + n, 'Fixture ' + n, clock);
+    db.prepare("INSERT INTO memberships VALUES(?,?,?,1,'owner')").run('member-' + n, 'user-' + n, 'space-' + n);
+    db.prepare('INSERT INTO identity_sessions(id,user_id,membership_id,token_digest,csrf_salt,key_version,created_at,last_seen,absolute_expires,verified_at) VALUES(?,?,?,?,?,?,?,?,?,?)').run('session-' + n, 'user-' + n, 'member-' + n, createHash('sha256').update(token).digest('hex'), 'fixture', 'v1', clock, clock, clock + 86400000, clock);
+    contexts.push(identity.resolveSession(token, { requestId: 'actions-tags-' + n }));
+  }
+  const [contextA, contextB] = contexts;
+  const a = createCoreServices(db, contextA), b = createCoreServices(db, contextB);
+  const tx = callback => withWorkspaceTransaction(db, contextA, callback);
+  const txB = callback => withWorkspaceTransaction(db, contextB, callback);
+  const p = tx(unit => a.projects.create(unit, { name: 'Private Alpha' }));
+  const pOther = tx(unit => a.projects.create(unit, { name: 'Private Other' }));
+  const pB = txB(unit => b.projects.create(unit, { name: 'Private Alpha' }));
+  const c = tx(unit => a.inbox.create(unit, { title: 'Alpha link', url: 'https://alpha.example.test/', projectId: p.id }));
+  const cOther = tx(unit => a.inbox.create(unit, { title: 'Other link', url: 'https://other.example.test/', projectId: pOther.id }));
+  const cB = txB(unit => b.inbox.create(unit, { title: 'Beta secret link', url: 'https://beta.example.test/', projectId: pB.id }));
+  let manual = tx(unit => a.actions.create(unit, { title: '  Ａction  ', priority: 'normal', contentItemIds: [c.id, c.id] }));
+  const secret = txB(unit => b.actions.create(unit, { title: 'Beta secret action', priority: 'high', contentItemIds: [cB.id] }));
+  equal([manual.title, manual.status, manual.project_id, manual.source_count, manual.contentItemIds], ['Action', 'active', p.id, 1, [c.id]]);
+  equal(a.actions.list().total, 1); equal(b.actions.list().total, 1);
+  rejects(() => a.actions.get({ id: secret.id }), 'not_found', 404);
+  rejects(() => tx(unit => a.actions.update(unit, { id: secret.id, expectedRevision: 1, title: 'stolen', priority: 'normal', projectId: p.id })), 'not_found', 404);
+  rejects(() => tx(unit => a.actions.create(unit, { title: 'Foreign content', priority: 'normal', contentItemIds: [cB.id] })), 'not_found', 404);
+  rejects(() => tx(unit => a.actions.create(unit, { title: 'Foreign project', priority: 'normal', projectId: pB.id })), 'not_found', 404);
+  equal(a.actions.list().total, 1);
+  rejects(() => tx(unit => b.actions.create(unit, { title: 'Foreign unit', priority: 'normal' })), 'invalid_unit_of_work');
+  let expiredUnit;
+  tx(unit => { expiredUnit = unit; });
+  rejects(() => a.actions.create(expiredUnit, { title: 'Expired unit', priority: 'normal' }), 'invalid_unit_of_work');
+  // Project membership and source relations are independent in the Local Actions contract.
+  const mixed = tx(unit => a.actions.create(unit, { title: 'Mixed sources', priority: 'normal', contentItemIds: [c.id, cOther.id] }));
+  equal(mixed.project_id, null); equal(mixed.source_count, 2);
+  const explicit = tx(unit => a.actions.create(unit, { title: 'Explicit destination', priority: 'normal', projectId: pOther.id, contentItemIds: [c.id] }));
+  equal(explicit.project_id, pOther.id); equal(explicit.contentItemIds, [c.id]);
+  tx(unit => a.inbox.move(unit, { ids: [{ id: c.id, expectedRevision: a.inbox.get({ id: c.id }).revision }], projectId: pOther.id, folderId: null }));
+  equal(a.inbox.get({ id: c.id }).project_id, pOther.id);
+  equal(a.actions.get({ id: manual.id }).project_id, p.id);
+  equal(a.actions.get({ id: manual.id }).contentItemIds, [c.id]);
+  rejects(() => tx(unit => a.actions.create(unit, { title: ' ', priority: 'normal' })), 'invalid_title', 400);
+  rejects(() => tx(unit => a.actions.create(unit, { title: 'Date', priority: 'normal', dueDate: '2026-02-30' })), 'invalid_due_date', 400);
+  rejects(() => tx(unit => a.actions.create(unit, { title: 'Priority', priority: 'urgent' })), 'invalid_priority', 400);
+  let draft = tx(unit => a.actions.create(unit, { title: 'Explicit draft', priority: 'high', dueDate: '2026-10-31', contentItemIds: [c.id], draft: true }));
+  equal(draft.status, 'draft');
+  rejects(() => tx(unit => a.actions.status(unit, { id: draft.id, expectedRevision: 1, status: 'active' })), 'draft_confirmation_required', 409);
+  rejects(() => tx(unit => a.actions.status(unit, { id: draft.id, expectedRevision: 1, status: 'cancelled' })), 'draft_confirmation_required', 409);
+  draft = tx(unit => a.actions.confirm(unit, { id: draft.id, expectedRevision: draft.revision }));
+  equal([draft.status, draft.revision], ['active', 2]);
+  rejects(() => tx(unit => a.actions.confirm(unit, { id: draft.id, expectedRevision: draft.revision })), 'not_draft', 409);
+  rejects(() => tx(unit => a.actions.reject(unit, { id: draft.id, expectedRevision: draft.revision })), 'not_draft', 409);
+  draft = tx(unit => a.actions.status(unit, { id: draft.id, expectedRevision: draft.revision, status: 'done' }));
+  ok(draft.completed_at); equal(draft.status, 'done');
+  draft = tx(unit => a.actions.status(unit, { id: draft.id, expectedRevision: draft.revision, status: 'active' }));
+  equal(draft.completed_at, null);
+  rejects(() => tx(unit => a.actions.status(unit, { id: draft.id, expectedRevision: draft.revision, status: 'draft' })), 'invalid_status', 400);
+  rejects(() => tx(unit => a.actions.update(unit, { id: draft.id, expectedRevision: 1, title: 'Stale', priority: 'normal', projectId: p.id })), 'revision_conflict', 409);
+  let rejected = tx(unit => a.actions.create(unit, { title: 'Recoverable draft', priority: 'normal', draft: true }));
+  rejected = tx(unit => a.actions.reject(unit, { id: rejected.id, expectedRevision: rejected.revision }));
+  equal(rejected.status, 'draft'); ok(rejected.trashed_at);
+  rejected = tx(unit => a.actions.restore(unit, { id: rejected.id, expectedRevision: rejected.revision }));
+  equal([rejected.status, rejected.trashed_at], ['draft', null]);
+  rejects(() => tx(unit => a.actions.status(unit, { id: rejected.id, expectedRevision: rejected.revision, status: 'active' })), 'draft_confirmation_required', 409);
+  // An insert failure after deleting existing relations rolls back both links and revision.
+  const original = a.actions.get({ id: manual.id });
+  db.exec(`CREATE TRIGGER synthetic_link_failure BEFORE INSERT ON action_content_items WHEN NEW.content_item_id='${cOther.id}' BEGIN SELECT RAISE(ABORT,'synthetic_link_failure'); END;`);
+  assert.throws(() => tx(unit => a.actions.replaceLinks(unit, { id: manual.id, expectedRevision: manual.revision, contentItemIds: [cOther.id] })), /synthetic_link_failure/); assertions++;
+  equal(a.actions.get({ id: manual.id }), original);
+  const countBeforeFailure = a.actions.list().total;
+  assert.throws(() => tx(unit => a.actions.create(unit, { title: 'Must not survive', priority: 'normal', contentItemIds: [cOther.id] })), /synthetic_link_failure/); assertions++;
+  equal(a.actions.list().total, countBeforeFailure); db.exec('DROP TRIGGER synthetic_link_failure');
+  rejects(() => tx(unit => a.actions.replaceLinks(unit, { id: manual.id, expectedRevision: manual.revision, contentItemIds: [cB.id] })), 'not_found', 404);
+  equal(a.actions.get({ id: manual.id }), original);
+  manual = tx(unit => a.actions.replaceLinks(unit, { id: manual.id, expectedRevision: manual.revision, contentItemIds: [cOther.id, cOther.id] }));
+  equal([manual.revision, manual.contentItemIds, manual.project_id], [2, [cOther.id], p.id]);
+  // Tags use the same normalized name semantics in each Workspace independently.
+  let tag = tx(unit => a.tags.create(unit, { name: '  Ｓhared   Tag  ', color: '#336699' }));
+  const tagB = txB(unit => b.tags.create(unit, { name: 'Shared Tag' }));
+  equal(tag.name, 'Shared Tag'); equal(tag.name_key, 'shared tag');
+  rejects(() => tx(unit => a.tags.create(unit, { name: 'SHARED TAG' })), 'name_conflict', 409);
+  rejects(() => tx(unit => a.tags.create(unit, { name: 'x'.repeat(65) })), 'invalid_name', 400);
+  rejects(() => a.tags.get({ id: tagB.id }), 'not_found', 404);
+  rejects(() => tx(unit => a.tags.assign(unit, { type: 'content', objectId: c.id, tagId: tagB.id })), 'not_found', 404);
+  rejects(() => tx(unit => a.tags.assign(unit, { type: 'content', objectId: cB.id, tagId: tag.id })), 'not_found', 404);
+  rejects(() => tx(unit => a.tags.assign(unit, { type: 'action', objectId: secret.id, tagId: tag.id })), 'not_found', 404);
+  rejects(() => a.tags.forObject({ type: 'action', objectId: secret.id }), 'not_found', 404);
+  tx(unit => { a.tags.assign(unit, { type: 'content', objectId: c.id, tagId: tag.id }); a.tags.assign(unit, { type: 'content', objectId: c.id, tagId: tag.id }); a.tags.assign(unit, { type: 'action', objectId: manual.id, tagId: tag.id }); });
+  equal(a.tags.forObject({ type: 'content', objectId: c.id }).map(value => value.id), [tag.id]);
+  equal(a.tags.list().items[0].content_count, 1); equal(a.tags.list().items[0].action_count, 1); equal(b.tags.list().items[0].content_count, 0);
+  tag = tx(unit => a.tags.rename(unit, { id: tag.id, expectedRevision: tag.revision, name: 'Renamed' }));
+  equal(a.tags.forObject({ type: 'content', objectId: c.id })[0].name, 'Renamed');
+  rejects(() => tx(unit => a.tags.rename(unit, { id: tag.id, expectedRevision: 1, name: 'stale' })), 'revision_conflict', 409);
+  assert.throws(() => tx(unit => { a.tags.remove(unit, { type: 'content', objectId: c.id, tagId: tag.id }); a.tags.remove(unit, { type: 'action', objectId: manual.id, tagId: tag.id }); throw new Error('synthetic association rollback'); }), /synthetic association rollback/); assertions++;
+  equal(a.tags.forObject({ type: 'content', objectId: c.id }).length, 1); equal(a.tags.forObject({ type: 'action', objectId: manual.id }).length, 1);
+  assert.throws(() => db.prepare("INSERT INTO action_content_items VALUES('space-1',?,?,'now')").run(manual.id, cB.id), /FOREIGN KEY/); assertions++;
+  assert.throws(() => db.prepare("INSERT INTO content_item_tags VALUES('space-1',?,?,'now')").run(c.id, tagB.id), /FOREIGN KEY/); assertions++;
+  assert.throws(() => db.prepare("INSERT INTO action_tags VALUES('space-1',?,?,'now')").run(secret.id, tag.id), /FOREIGN KEY/); assertions++;
+  // Priority/null-date ordering uses a full keyset tuple, including timestamp/id ties.
+  const ordered = [];
+  for (const [title, priority, dueDate] of [['H1', 'high', '2026-01-01'], ['H2', 'high', '2026-01-02'], ['HN', 'high', undefined], ['N', 'normal', '2026-01-01'], ['L', 'low', undefined]]) {
+    let value = tx(unit => a.actions.create(unit, { title, priority, dueDate, projectId: p.id }));
+    value = tx(unit => a.actions.status(unit, { id: value.id, expectedRevision: value.revision, status: 'cancelled' })); ordered.push(value);
+  }
+  const first = a.actions.list({ status: 'cancelled', limit: 2 });
+  equal(first.items.map(value => value.title), ['H1', 'H2']); equal(first.total, 5); ok(first.nextCursor);
+  rejects(() => b.actions.list({ status: 'cancelled', limit: 2, cursor: first.nextCursor }), 'invalid_pagination', 400);
+  rejects(() => a.actions.list({ status: 'active', limit: 2, cursor: first.nextCursor }), 'invalid_pagination', 400);
+  rejects(() => a.actions.list({ projectId: pB.id }), 'not_found', 404);
+  let before = tx(unit => a.actions.create(unit, { title: 'Before cursor', priority: 'high', dueDate: '2025-01-01', projectId: p.id }));
+  tx(unit => a.actions.status(unit, { id: before.id, expectedRevision: before.revision, status: 'cancelled' }));
+  const remainder = []; let cursor = first.nextCursor;
+  while (cursor) { const page = a.actions.list({ status: 'cancelled', limit: 2, cursor }); equal(page.total, 6); remainder.push(...page.items.map(value => value.title)); cursor = page.nextCursor; }
+  equal(remainder, ['HN', 'N', 'L']);
+  for (const value of ['Alpha', 'Gamma', 'Omega']) tx(unit => a.tags.create(unit, { name: value }));
+  const firstTagPage = a.tags.list({ limit: 1 }); equal(firstTagPage.items[0].name, 'Alpha');
+  rejects(() => b.tags.list({ limit: 1, cursor: firstTagPage.nextCursor }), 'invalid_pagination', 400);
+  tx(unit => a.tags.create(unit, { name: 'AAA before cursor' }));
+  const tagRemainder = []; cursor = firstTagPage.nextCursor;
+  while (cursor) { const page = a.tags.list({ limit: 1, cursor }); tagRemainder.push(...page.items.map(value => value.name)); cursor = page.nextCursor; }
+  equal(tagRemainder, ['Gamma', 'Omega', 'Renamed']);
+  const encoded = JSON.stringify([a.actions.list(), a.actions.get({ id: manual.id }), a.tags.list(), a.tags.forObject({ type: 'content', objectId: c.id })]);
+  for (const forbidden of ['Beta secret', 'space-2', 'workspace_id', 'password_record', 'mfa_cipher', 'token_digest', 'physical_path']) equal(encoded.includes(forbidden), false);
+  // Trash retains relations; restoring under an archived Project detaches only Project membership.
+  manual = tx(unit => a.actions.trash(unit, { id: manual.id, expectedRevision: manual.revision }));
+  ok(manual.trashed_at); ok(a.actions.list({ trashOnly: true }).items.some(value => value.id === manual.id));
+  rejects(() => tx(unit => a.tags.assign(unit, { type: 'action', objectId: manual.id, tagId: tag.id })), 'not_found', 404);
+  tx(unit => a.projects.archive(unit, { id: p.id, expectedRevision: a.projects.get({ id: p.id }).revision }));
+  manual = tx(unit => a.actions.restore(unit, { id: manual.id, expectedRevision: manual.revision }));
+  equal(manual.project_id, null); equal(manual.contentItemIds, [cOther.id]); equal(a.tags.forObject({ type: 'action', objectId: manual.id })[0].id, tag.id);
+  tx(unit => a.tags.delete(unit, { id: tag.id }));
+  equal(a.tags.forObject({ type: 'content', objectId: c.id }), []); equal(a.tags.forObject({ type: 'action', objectId: manual.id }), []);
+  equal(b.tags.get({ id: tagB.id }).name, 'Shared Tag');
+  rejects(() => tx(unit => a.tags.delete(unit, { id: tagB.id })), 'not_found', 404);
+  equal(db.prepare('PRAGMA foreign_key_check').all(), []); equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  identity.logout(contextA);
+  rejects(() => a.actions.get({ id: manual.id }), 'identity_required');
+  rejects(() => a.tags.list(), 'identity_required');
+  clock += 86400001;
+  rejects(() => b.actions.get({ id: secret.id }), 'identity_required');
+  console.log(`Cloud Actions/Tags PASS (${assertions} assertions, real disk SQLite, two session-resolved accounts / Workspaces, public core services, keyset paging, transaction failure evidence).`);
+} finally {
+  db.close(); assert.equal(path.dirname(path.resolve(root)), path.resolve(tmpdir())); rmSync(root, { recursive: true, force: true });
+}

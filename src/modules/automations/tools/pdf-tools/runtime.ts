@@ -1,12 +1,15 @@
+import { assertLocalRuntime } from "@/platform/runtime/target.mjs";
+
+assertLocalRuntime();
 import { createHash } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
-import { createRequire, findPackageJSON } from "node:module";
+import { findPackageJSON, createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   PDF_TOOLS_PACKAGE_NAME,
   PDF_TOOLS_PACKAGE_VERSION,
-  PDF_TOOLS_SCHEMA_SHA256,
+  PDF_TOOLS_QPDF_SHA256,
   PDF_TOOLS_QPDF_VERSION,
   pdfToolsCanonicalContract,
 } from "@/modules/automations/tools/pdf-tools/authority";
@@ -43,23 +46,19 @@ async function inspectInstalledPdfTools(): Promise<InstalledPdfTools> {
   if (!bin) throw new Error("pdf_tools_cli_missing");
   const cliPath = await assertInstalledFile(packageRoot, path.join(packageRoot, bin));
   const contractPath = await assertInstalledFile(packageRoot, path.join(packageRoot, "schema", "supplier-protocol-v1.schema.json"));
-  const contractBytes = await readFile(contractPath);
-  if (createHash("sha256").update(contractBytes).digest("hex") !== PDF_TOOLS_SCHEMA_SHA256) throw new Error("pdf_tools_installed_contract_drift");
-  const installedContract = JSON.parse(contractBytes.toString("utf8"));
+  const installedContract = JSON.parse(await readFile(contractPath, "utf8"));
   if (JSON.stringify(installedContract) !== JSON.stringify(pdfToolsCanonicalContract)) throw new Error("pdf_tools_installed_contract_drift");
-  // rc5 owns PATH resolution/version probing. qpdf is not package content.
-  const engineRuntimePath = await assertInstalledFile(packageRoot, path.join(packageRoot, "dist", "engine", "runtime.js"));
-  // Use Node's package loader so the production bundler cannot rewrite this
-  // absolute installed ESM path into a dynamic bundle import context.
-  const engineRuntime = createRequire(path.join(packageRoot, "package.json"))(engineRuntimePath) as {
+  const modulePath = await assertInstalledFile(packageRoot, path.join(packageRoot, "dist", "engine", "runtime.js"));
+  const engine = createRequire(path.join(packageRoot, "package.json"))(modulePath) as {
     resolveQpdfExecutable(): string | null;
     verifyQpdfVersion(timeoutMs: number, executable: string): Promise<string | null>;
   };
-  const qpdfPath = engineRuntime.resolveQpdfExecutable();
-  if (!qpdfPath || await engineRuntime.verifyQpdfVersion(10_000, qpdfPath) !== null) {
+  const qpdfPath = engine.resolveQpdfExecutable();
+  if (!qpdfPath || await engine.verifyQpdfVersion(10000, qpdfPath) !== null) {
     throw new Error("pdf_tools_external_qpdf_unavailable");
   }
   const qpdfSha256 = createHash("sha256").update(await readFile(qpdfPath)).digest("hex");
+  if (qpdfSha256 !== PDF_TOOLS_QPDF_SHA256) throw new Error("pdf_tools_qpdf_identity_invalid");
   return { packageRoot, packageVersion: manifest.version, cliPath, contractPath, qpdfPath, qpdfVersion: PDF_TOOLS_QPDF_VERSION, qpdfSha256 };
 }
 

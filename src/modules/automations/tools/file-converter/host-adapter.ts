@@ -1,3 +1,6 @@
+import { assertLocalRuntime } from "@/platform/runtime/target.mjs";
+
+assertLocalRuntime();
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { lstat } from "node:fs/promises";

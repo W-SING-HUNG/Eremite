@@ -1,4 +1,7 @@
 import "server-only";
+import { assertLocalRuntime } from "@/platform/runtime/target.mjs";
+
+assertLocalRuntime();
 
 export const AI_ENVIRONMENT_KEYS = {
   baseURL: "EREMITE_AI_BASE_URL",

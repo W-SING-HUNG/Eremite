@@ -1,3 +1,6 @@
+import { assertLocalRuntime } from "@/platform/runtime/target.mjs";
+
+assertLocalRuntime();
 import { createRequire } from "node:module";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";

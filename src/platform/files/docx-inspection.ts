@@ -1,3 +1,4 @@
+import {hasDocxMainDocument} from './docx-metadata-rules.mjs';
 import { open, readFile } from "node:fs/promises";
 import JSZip from "jszip";
 import { inspectZipDirectory, parseZipCentralDirectory } from "@/platform/files/zip-inspection";
@@ -39,11 +40,7 @@ export async function inspectDocxContainer(absolutePath: string, size: number, l
     const contentTypes = await archive.file("[Content_Types].xml")?.async("string");
     const rootRelationships = await archive.file("_rels/.rels")?.async("string");
     if (!contentTypes || !rootRelationships) return "corrupted";
-    const hasMainDocumentType = /PartName=["']\/word\/document\.xml["'][^>]*ContentType=["']application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document\.main\+xml["']/i.test(contentTypes)
-      || /ContentType=["']application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document\.main\+xml["'][^>]*PartName=["']\/word\/document\.xml["']/i.test(contentTypes);
-    const hasOfficeDocumentRelationship = /Type=["'][^"']*\/officeDocument["'][^>]*Target=["']\/?word\/document\.xml["']/i.test(rootRelationships)
-      || /Target=["']\/?word\/document\.xml["'][^>]*Type=["'][^"']*\/officeDocument["']/i.test(rootRelationships);
-    return hasMainDocumentType && hasOfficeDocumentRelationship ? "docx" : "zip";
+    return hasDocxMainDocument(contentTypes,rootRelationships) ? "docx" : "zip";
   } catch {
     return "corrupted";
   }

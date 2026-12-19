@@ -1,0 +1,12 @@
+[Unit]
+Description=Schedule Eremite Cloud actual isolated repository restore exercise
+
+[Timer]
+OnCalendar=*-*-01 04:20:00 UTC
+Persistent=true
+RandomizedDelaySec=2m
+AccuracySec=1m
+Unit=eremite-cloud-restore-exercise.service
+
+[Install]
+WantedBy=timers.target

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { CalendarDays, CheckCircle2, Flag, ListPlus } from "lucide-react";
-import { processContentWithAcceptedDraftAction, processContentWithNewActionAction, processContentWithoutActionAction } from "@/app/actions";
+import { processContentWithAcceptedDraftAction as localAcceptDraft, processContentWithNewActionAction as localCreateAction, processContentWithoutActionAction as localMarkProcessed } from "@/app/actions";
+import { useInboxUi } from "@/app/_components/inbox-ui-context";
 import { DatePicker } from "@/app/_components/action/date-picker";
 import { PriorityPicker, priorityLabel } from "@/app/_components/action/priority-picker";
 import { ProjectPicker } from "@/app/_components/action/project-picker";
@@ -23,6 +24,10 @@ export function InboxProcessingDialog({ open, onClose, onProcessed, content, dra
   drafts: DraftActionForContentItem[];
   projects: Project[];
 }) {
+  const ui = useInboxUi();
+  const processContentWithoutActionAction = ui?.process ?? localMarkProcessed;
+  const processContentWithNewActionAction = ui?.processWithNewAction ?? localCreateAction;
+  const processContentWithAcceptedDraftAction = ui?.processWithLinkedDraft ?? localAcceptDraft;
   const [priority, setPriority] = useState<ActionPriority>("normal");
   const [dueDate, setDueDate] = useState("");
   const [projectId, setProjectId] = useState(content.project_id ?? "");
@@ -38,7 +43,7 @@ export function InboxProcessingDialog({ open, onClose, onProcessed, content, dra
     showToast({
       title: message,
       tone: "success",
-      ...(actionId ? { action: { label: "查看行动", href: `/actions?selected=${encodeURIComponent(actionId)}` } } : {}),
+      ...(actionId ? { action: { label: "查看行动", href: ui?.href(`/actions?selected=${encodeURIComponent(actionId)}`) ?? `/actions?selected=${encodeURIComponent(actionId)}` } } : {}),
     });
     onProcessed();
   };

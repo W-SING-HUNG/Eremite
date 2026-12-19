@@ -103,7 +103,7 @@ assert.match(actionsPage, /listAvailableContentItemsByIds/);
 assert.doesNotMatch(actionsPage, /listContentItems/);
 assert.doesNotMatch(projectPage, /listContentItems\(\)/, "Project automation view must not preload the complete Content library");
 assert.match(projectPage, /tools=\{listTools\("project"\)\}/);
-assert.match(styles, /v1\.2 phase 5: focused action system/);
+assert.match(styles, /focused action system/);
 assert.match(styles, /@media \(max-width: 420px\)/);
 
 await assert.rejects(access(new URL("../src/app/_components/action/action-form-old.tsx", import.meta.url)));

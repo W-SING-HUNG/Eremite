@@ -36,10 +36,20 @@ test("environment, app profile, replacement, blank-key preservation and explicit
   assert.equal(JSON.stringify(getAISettings(store)).includes("app-secret"), false);
   assert.equal(JSON.stringify(db().prepare("SELECT value FROM app_settings WHERE key = 'ai.provider.profile'").get()).includes("app-secret"), false);
   const firstId = [...secrets.keys()][0];
-  saveAISettings({ baseURL: "https://app.example/v2", model: "next-model", apiKey: "" }, store);
+  for (const baseURL of ['https://app.example/v2', 'https://other.example/v1', 'https://app.example:444/v1']) {
+    const before = snapshot();
+    const denyRead = { ...store, read() { throw new Error('must not read old key for a new URL'); } };
+    for (const operation of [saveAISettings, resolveCandidateAIConfig]) {
+      assert.throws(() => operation({ baseURL, model: 'next-model', apiKey: ' ' }, denyRead), /ai_api_key_missing/u);
+    }
+    assert.deepEqual(snapshot(), before);
+    assert.equal([...secrets.keys()][0], firstId);
+  }
+  saveAISettings({ baseURL: "https://app.example/v1/", model: "next-model", apiKey: "" }, store);
   assert.equal(snapshot().apiKey, "app-secret");
   assert.equal(snapshot().model, "next-model");
   assert.equal([...secrets.keys()][0], firstId);
+  assert.equal(resolveCandidateAIConfig({ baseURL: 'https://app.example/v1', model: 'probe', apiKey: '' }, store).apiKey, 'app-secret');
   saveAISettings({ baseURL: "https://new.example/v1", model: "new-model", apiKey: "new-secret" }, store);
   assert.deepEqual(snapshot(), { baseURL: "https://new.example/v1", model: "new-model", apiKey: "new-secret" });
   assert.equal(secrets.has(firstId), false);
@@ -102,7 +112,7 @@ test("database backup contains profile metadata without API key", async () => {
 });
 
 test("Settings UI source renders each capability and only fixed probe diagnostics", async () => {
-  // Static wiring only; the real mixed-capability Settings UI matrix is separate browser acceptance.
+  // Verify the settings controls bound to each provider capability.
   const source = await readFile(new URL("../src/app/_components/ai-settings.tsx", import.meta.url), "utf8");
   assert.match(source, /<strong>连接\{probe\.success \? "成功" : "失败"\}<\/strong>/u);
   for (const field of ["text", "structuredOutput", "toolCalling"]) {

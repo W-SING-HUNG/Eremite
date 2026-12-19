@@ -1,4 +1,5 @@
 import 'server-only';
+import { toToolProposalArtifact } from '@/app/_services/ask-eremite-tool-proposal-artifact';
 import { z } from 'zod';
 import { getAvailableContentItemSummary, getFileAssetForViewing } from '@/modules/inbox/service';
 import { getAutomationRun, executeExternalTool } from '@/modules/automations/service';
@@ -159,7 +160,7 @@ export async function proposeAskEremiteToolRun(input: unknown, context: AIChatTo
       if (!metadata) throw new AskEremiteToolRunError('ai_tool_run_unavailable');
       const proposalId = recordAIToolRunProposal(uow, { ...context.identity, toolId, toolVersion: metadata.version, inputJson });
       const row = getAIToolRunProposal({ threadId: context.identity.threadId, messageId: context.identity.messageId, proposalId })!;
-      return toArtifact(row);
+      return toToolProposalArtifact(row,getAutomationRun);
     });
   } catch (error) {
     if (error instanceof AskEremiteToolRunError) throw error;
@@ -232,23 +233,7 @@ export function rejectAskEremiteToolRun(input: ProposalKey) {
 export function attachToolRunProposals(detail: AIThreadDetail): AIThreadDetail {
   const rows = listAIToolRunProposals(detail.messages.map(message => message.id));
   return { ...detail, messages: detail.messages.map(message => ({ ...message,
-    toolRunProposals: rows.filter(row => row.message_id === message.id).map(toArtifact),
+    toolRunProposals: rows.filter(row => row.message_id === message.id).map(row=>toToolProposalArtifact(row,getAutomationRun)),
   })) };
 }
 
-function toArtifact(row: AIToolRunProposalRow): AIToolRunProposalArtifact {
-  const stored = parseStored(row);
-  const run = row.automation_run_id ? getAutomationRun(row.automation_run_id) : undefined;
-  let outputs: Array<{ contentId: string; originalName: string; previewable: boolean }> = [];
-  if (run?.status === 'completed' && run.output_payload_json) {
-    try {
-      const payload = JSON.parse(run.output_payload_json);
-      const candidates = row.tool_id === FILE_CONVERTER_TOOL_ID ? [payload] : payload.outputs;
-      if (Array.isArray(candidates)) outputs = candidates.filter(value => typeof value?.contentId === 'string' && typeof value?.originalName === 'string').map(value => ({ contentId: value.contentId, originalName: value.originalName, previewable: row.tool_id === PDF_TOOLS_TOOL_ID || value.previewable === true }));
-    } catch { /* A damaged payload never becomes a success link. */ }
-  }
-  return { id: row.id, toolId: row.tool_id, toolName: row.tool_id === FILE_CONVERTER_TOOL_ID ? '文件格式转换器' : 'PDF 工具',
-    lifecycle: row.lifecycle, sources: stored.sources.map(source => ({ contentId: source.contentId, title: source.title, originalName: source.originalName })),
-    operationLabel: stored.operationLabel, parametersLabel: stored.parametersLabel, destinationLabel: stored.destination.label,
-    run: run ? { id: run.id, status: run.status, errorMessage: run.status === 'failed' ? run.error_message : null, outputs } : null };
-}

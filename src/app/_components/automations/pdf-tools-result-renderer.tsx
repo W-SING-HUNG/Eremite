@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { Download, ExternalLink, FolderOpen } from "lucide-react";
+import { useWorkspaceTools } from "./workspace-tools-context";
 import type { AutomationRun } from "@/modules/automations/service";
 
 type Payload = {
   schemaVersion: 1;
   operation: string;
-  outputs: Array<{ contentId: string; originalName: string; mimeType: string; byteSize: number; pageCount: number }>;
+  outputs: Array<{ contentId: string; versionId?:string; originalName: string; mimeType: string; byteSize: number; pageCount: number }>;
   supplier: { packageVersion: string; qpdfVersion: string; warnings: string[] };
 };
 
 export function PdfToolsResultRenderer({ run }: { run: AutomationRun }) {
+  const workspace=useWorkspaceTools();
   if (run.status !== "completed" || !run.output_payload_json) return null;
   let payload: Payload;
   try {
@@ -24,9 +26,10 @@ export function PdfToolsResultRenderer({ run }: { run: AutomationRun }) {
       {payload.outputs.map((output, index) => <li key={output.contentId}>
         <div><b>{index + 1}</b><span><strong>{output.originalName}</strong><small>{output.pageCount} 页 · {formatBytes(output.byteSize)}</small></span></div>
         <span className="pdf-tools-output-actions">
-          <Link href={`/viewer/${encodeURIComponent(output.contentId)}`} aria-label={`查看 ${output.originalName}`}><ExternalLink size={14} /></Link>
+          <Link href={`/viewer/${encodeURIComponent(output.contentId)}${workspace&&output.versionId?`?version=${encodeURIComponent(output.versionId)}`:""}`} aria-label={`查看 ${output.originalName}`}><ExternalLink size={14} /></Link>
           <Link href={`/inbox?selected=${encodeURIComponent(output.contentId)}`} aria-label={`在资料库中显示 ${output.originalName}`}><FolderOpen size={14} /></Link>
-          <a href={`/files/${encodeURIComponent(output.contentId)}/download`} aria-label={`下载 ${output.originalName}`}><Download size={14} /></a>
+          {workspace?.downloadResult ? <button className="icon-button" type="button" aria-label={`下载 ${output.originalName}`} onClick={()=>workspace.downloadResult?.(output.contentId,output.versionId,output.originalName)}><Download size={14}/></button> :
+            <a href={`/files/${encodeURIComponent(output.contentId)}/download`} aria-label={`下载 ${output.originalName}`}><Download size={14} /></a>}
         </span>
       </li>)}
     </ol>

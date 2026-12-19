@@ -1,0 +1,72 @@
+[Unit]
+Description=Eremite Cloud private application
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+Type=exec
+User=eremite-cloud
+Group=eremite-cloud
+# Use an immutable canonical directory. Replace RELEASE_ID in all three paths;
+# do not point this service through a current symlink.
+WorkingDirectory=/opt/eremite-cloud/releases/RELEASE_ID
+EnvironmentFile=/etc/eremite-cloud/app.env
+LoadCredential=cloud-keys:/etc/eremite-cloud/credentials/cloud-keys.json
+LoadCredential=proxy-token:/etc/eremite-cloud/credentials/proxy-token
+Environment=EREMITE_CLOUD_KEYS_FILE=/run/eremite-cloud-credentials/cloud-keys
+Environment=EREMITE_CLOUD_PROXY_TOKEN_FILE=/run/eremite-cloud-credentials/proxy-token
+ExecStartPre=/opt/eremite-cloud/node-v24.23.0/bin/node /opt/eremite-cloud/releases/RELEASE_ID/cloud/deploy/validate-deployment.mjs
+ExecStartPre=/usr/bin/test -r /proc/1/stat
+ExecStartPre=/usr/bin/test -r /proc/sys/kernel/random/boot_id
+ExecStartPre=/opt/eremite-cloud/node-v24.23.0/bin/node /opt/eremite-cloud/releases/RELEASE_ID/cloud/deploy/prepare-credentials.mjs
+ExecStartPre=/opt/eremite-cloud/node-v24.23.0/bin/node /opt/eremite-cloud/releases/RELEASE_ID/scripts/cloud-data.mjs check
+ExecStart=/opt/eremite-cloud/node-v24.23.0/bin/node --max-old-space-size=128 --max-semi-space-size=8 /opt/eremite-cloud/releases/RELEASE_ID/server.js
+RuntimeDirectory=eremite-cloud-credentials
+RuntimeDirectoryMode=0700
+StateDirectory=eremite-cloud
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+KillMode=control-group
+TimeoutStopSec=45
+SuccessExitStatus=130 143
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=eremite-cloud
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/eremite-cloud
+InaccessiblePaths=-/etc/eremite-cloud/backup -/var/lib/eremite-cloud-backups -/var/lib/eremite-cloud-restic
+# Owner boot/PID/start checks require cross-UID /proc stat visibility. Do not add
+# ProtectProc=, ProcSubset=pid, a PID namespace or a hidepid /proc mount.
+MemoryAccounting=true
+MemoryHigh=640M
+MemoryMax=768M
+MemorySwapMax=0
+CPUQuota=200%
+TasksAccounting=true
+TasksMax=64
+LimitNOFILE=2048
+
+[Install]
+WantedBy=multi-user.target

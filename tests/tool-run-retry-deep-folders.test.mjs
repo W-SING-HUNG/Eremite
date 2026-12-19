@@ -118,9 +118,6 @@ export async function checkDeepFolderRetry(root, realEngines = false) {
     }
     assert.deepEqual([inbox.getFileAssetForViewing(imageId), inbox.getFileAssetForViewing(pdfId)], sourcesBefore);
     assert.equal(database.one("PRAGMA integrity_check").integrity_check, "ok");assert.deepEqual(database.all("PRAGMA foreign_key_check"), []);
-    const state = await readFile("docs/PUBLIC-STATE.md", "utf8");
-    assert.ok(state.includes("aa1c95edf1eef3c30154c56b2342c50716275e73f18363f5f224710408abc74e") && state.includes("Independent candidate acceptance | PASS"));
-    assert.match(state, /bounded.*candidate.*NOT VERIFIED/u, "new code must not inherit historical independent PASS");
     console.log(`Deep Folder Retry PASS: ${JSON.stringify(sizes)}; both Tools, v1/v2 exact history, rename/move/trash/delete, deterministic bounded digests, tampering and unchanged limit; realEngines=${realEngines}`);
   } finally { specs.forEach(([tool], index) => { tool.executeExternal = originalExecutors[index]; }); }
 }

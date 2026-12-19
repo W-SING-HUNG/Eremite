@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "sha256": "1235f141cec7392d1e4a39fbeaee962a36dbd3693a48646e7d772045c5acb7a3",
+  "licenseSha256": "51105d7a31032007c7536b8b27c4d19e22f2253654dd37c96f2281843bd786ba",
+  "sources": {
+    "cloud/web/local-actions/ask-entry.tsx": "4e59df54e6c8af497721dbb42c89ae99a254ed366d4d25dcd3936141133a2998",
+    "cloud/web/local-actions/ask-stream.ts": "371f85cc601c6f451b765fabac7b5bebb113189e30428939cd3881b830b600ba",
+    "cloud/web/local-actions/browser-jsx.mjs": "64bca46a7e2ca27d85c0a86bb37de2efa959bb4649e7ee3e658d094710f2d76e",
+    "cloud/web/local-actions/navigation.tsx": "6cb40a78821c38deff2ebf4d7428e28d3aa4bc331f07b0f62192f43682fac36c",
+    "package-lock.json": "7d6c59f4c2a78e731bc6e3871f312d480655ed39dcb8e29d96992d2a9f775532",
+    "scripts/build-local-actions.mjs": "67ad2a6c97f15539088c9972ef9c54b198359cce044553dea0547a686142723b",
+    "scripts/local-actions-loader.cjs": "ab073c5a11a9cdbdaa115397039f7b7749125fd02197042dd4186fbb08ccbb07",
+    "src/app/_components/ask-eremite.tsx": "13c083405621ae249a94894c79499fa1cb035ea56c9b1119ecba826e31136b35",
+    "src/app/_components/ask-message-content.ts": "e10c5d6eeb9c4f09307bb7fd5a18ef2741aff5c7cbed48b3ad326a3e782be38f",
+    "src/app/_components/file-viewer/renderers/viewer-markdown-content.tsx": "7a1dc2b639ebff0323c49ebc630ced1aed345cb2bb5f67c558198a8eb23890ca",
+    "src/app/_components/ui/button.tsx": "8b8f5b66ca7fdb43808991ae8442403098875f5d756ddcdd12b0d09b1951bc7f",
+    "src/app/_components/ui/dialog.tsx": "14ece16219c280d4ef2b5d5c64728a716054b89235b0e589c1b835e63581edb9",
+    "src/app/_components/ui/overlay.tsx": "d5e0c00f67b3d897b09bb6176118c391c5c6c6be551a31dc0a4bbdc4565a5eaa",
+    "src/app/_components/ui/popover.tsx": "6d6cdd1f00031258af1e69f4cb2436e73133d1af4dba0d66f7c75e7c7c7f5be6",
+    "src/app/_components/ui/select.tsx": "da67cbed2ecd7678ac8f7586eda6d4245d27d81804718a3fdc061086dea6f47b",
+    "src/app/_components/ui/use-exit-presence.ts": "2c2e8ee7150ea3a6ace1a8ab09d7076b9d145b4ae0fedd39dc0fac9efa1b3673",
+    "src/app/_lib/ask-eremite-context.ts": "1d7b9471a483ae2db22240880bf3e8654fdabba9f93fb6e009a41e1a77cf5f34",
+    "src/app/_lib/ask-source-groups.ts": "47478c9919773724774508f08311d8941e6fa2873a45570eadb6e314bc1feb85",
+    "src/app/_lib/floating-position.ts": "591ac4acaab73352c04efa98ca8f65f79f0114f411d009f5f904b21893fb57a5",
+    "src/app/_lib/overlay-stack.ts": "bba5947df8bb679c04b858b19ea0710fe13c4613a4cf6ccedd44f929eef5b272",
+    "src/app/_lib/ui-keyboard.ts": "fe646e19f4d172275c9b6e69d942221ce66bf238968ee98e9d160635cedb8cd4",
+    "src/modules/ai/chat-contracts.ts": "826452bd127c6cdd081aa300e4b3a953a105b59d32cd54c57fe8cc6d770c471f",
+    "src/modules/ai/document-contracts.ts": "fe7911eea196e3e3038b637b20cca9a3ac4f4f6c515ab5ce9ca2e30cd4a431a2",
+    "src/modules/viewer/markdown-complexity.ts": "b5e15d206b0b39cd9438fc7a150f9d7f5e1e3fac82b0e73103cae6d5c7e3d26a"
+  }
+}

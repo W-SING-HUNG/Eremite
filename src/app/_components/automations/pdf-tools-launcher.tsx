@@ -9,9 +9,10 @@ import { ControlField } from "@/app/_components/ui/field";
 import { Select } from "@/app/_components/ui/select";
 import { showToast } from "@/app/_components/ui/toast";
 import { PDF_TOOLS_TOOL_ID } from "@/modules/automations/tools/catalog";
+import { useWorkspaceTools } from "./workspace-tools-context";
 
 type Operation = "pdf.merge" | "pdf.split" | "pdf.extract" | "pdf.rotate" | "pdf.reorder";
-type Option = { id: string; title: string; project_id: string | null; folder_id: string | null; originalName: string; byteSize: number };
+type Option = { id: string; versionId?:string; title: string; project_id: string | null; folder_id: string | null; originalName: string; byteSize: number };
 type Folder = { id: string; path: string };
 type Availability = {
   available: boolean;
@@ -28,6 +29,7 @@ const operationOptions = [
 ];
 
 export function PdfToolsLauncher({ contextProjectId, readOnly, onRun }: { contextProjectId: string | null; readOnly: boolean; onRun: (runId: string) => void }) {
+  const workspace=useWorkspaceTools(), native=workspace?.native;
   const router = useRouter();
   const [operationId, setOperationId] = useState("");
   const [operation, setOperation] = useState<Operation>("pdf.merge");
@@ -41,6 +43,7 @@ export function PdfToolsLauncher({ contextProjectId, readOnly, onRun }: { contex
   const [pageOrder, setPageOrder] = useState("1");
   const [rotateAngle, setRotateAngle] = useState("90");
   const [rotateMode, setRotateMode] = useState("relative");
+  const [probeMessage, setProbeMessage] = useState("");
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -48,15 +51,22 @@ export function PdfToolsLauncher({ contextProjectId, readOnly, onRun }: { contex
   const lockedProjectId = contextProjectId ?? first?.project_id ?? null;
   const constrainProject = contextProjectId !== null || selected.length > 0;
   const minimumInputs = operation === "pdf.merge" ? 2 : 1;
-  const canRun = selected.length >= minimumInputs;
+  const canRun = selected.length >= minimumInputs && availability?.available === true;
 
   useEffect(() => {
     setOperationId(crypto.randomUUID());
-    fetch(`/api/automations/tools/${encodeURIComponent(PDF_TOOLS_TOOL_ID)}/availability`)
-      .then((response) => response.ok ? response.json() : Promise.reject())
-      .then(setAvailability)
-      .catch(() => setAvailability({ available: false, package: { status: "unavailable", version: null }, qpdf: { status: "unavailable", version: null } }));
-  }, []);
+    const request=native?native.availability<Availability>(PDF_TOOLS_TOOL_ID):
+      fetch(`/api/automations/tools/${encodeURIComponent(PDF_TOOLS_TOOL_ID)}/availability`).then(response=>response.ok?response.json():Promise.reject());
+    let current = true;
+    setProbeMessage("");
+    setAvailability(null);
+    void request.then(value => { if (current) setAvailability(value); }).catch(error => {
+      if (current) setProbeMessage(error?.code === "native_short_workspace_unavailable"
+        ? "工具暂存目录未通过路径检查。请使用已配置短路径的 Windows 执行设备。"
+        : "未能完成工具可用性检查。请检查执行设备连接后重新打开工具。");
+    });
+    return () => { current = false; };
+  }, [native]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -68,9 +78,9 @@ export function PdfToolsLauncher({ contextProjectId, readOnly, onRun }: { contex
         params.set("constrainProject", "1");
         if (lockedProjectId) params.set("projectId", lockedProjectId);
       }
-      fetch(`/api/automations/tools/${encodeURIComponent(PDF_TOOLS_TOOL_ID)}/options?${params}`, { signal: controller.signal })
-        .then((response) => response.ok ? response.json() : Promise.reject())
-        .then((payload: { items: Option[]; destinationFolders?: Folder[] }) => {
+      const request=native?native.options<{items:Option[];destinationFolders?:Folder[]}>(PDF_TOOLS_TOOL_ID,params,controller.signal):
+        fetch(`/api/automations/tools/${encodeURIComponent(PDF_TOOLS_TOOL_ID)}/options?${params}`, { signal: controller.signal }).then(response=>response.ok?response.json():Promise.reject());
+      void request.then((payload: { items: Option[]; destinationFolders?: Folder[] }) => {
           setItems(payload.items);
           setFolders(payload.destinationFolders ?? []);
         })
@@ -88,7 +98,7 @@ export function PdfToolsLauncher({ contextProjectId, readOnly, onRun }: { contex
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, constrainProject, lockedProjectId]);
+  }, [query, constrainProject, lockedProjectId, native]);
 
   const selectedIds = useMemo(() => new Set(selected.map((item) => item.id)), [selected]);
   const choose = (item: Option) => {
@@ -121,15 +131,18 @@ export function PdfToolsLauncher({ contextProjectId, readOnly, onRun }: { contex
   };
 
   if (readOnly) return <p className="lifecycle-banner">当前专案已归档，不能启动新运行。</p>;
+  if (probeMessage) return <div className="tool-input-state error" role="alert">{probeMessage}</div>;
   if (availability && !availability.available) return <div className="tool-input-state error" role="alert">PDF 工具组件未通过运行时身份检查，工具暂不可用。</div>;
 
-  return <MutationForm action={executeAutomationToolAction} className="tool-launcher-form" onSuccess={({ objectId, status }) => {
+  return <MutationForm action={native&&workspace?workspace.execute:executeAutomationToolAction} confirmation={native?.mode==="host"?"使用所选 PDF 版本、顺序和保存位置，在已配置的工作区执行宿主上处理。":native?"使用当前所选 PDF 版本、顺序和保存位置，在已授权的 Windows 设备上运行。":undefined} className="tool-launcher-form" onSuccess={({ objectId, status }) => {
     setOperationId(crypto.randomUUID());
     if (status === "failed") {
       showToast({ title: "PDF 操作失败", description: "运行记录已保存，可在详情中查看原因。", tone: "error" });
       router.refresh();
+      if(native)onRun(objectId);
       return;
     }
+    if(status==="running"){onRun(objectId);return;}
     showToast({ title: "PDF 操作完成", tone: "success" });
     setSelected([]);
     onRun(objectId);
@@ -139,6 +152,7 @@ export function PdfToolsLauncher({ contextProjectId, readOnly, onRun }: { contex
     <input type="hidden" name="operation" value={operation} />
     {constrainProject && <input type="hidden" name="projectId" value={lockedProjectId ?? ""} />}
     {selected.map((item) => <input type="hidden" name="contentItemIds" value={item.id} key={item.id} />)}
+    {native&&selected.map(item=><input key={item.id} type="hidden" name="nativeReference" value={JSON.stringify({id:item.id,versionId:item.versionId})} />)}
 
     <ControlField label="操作">
       <Select name="pdfOperation" label="操作" value={operation} onValueChange={changeOperation} disabled={pending} options={operationOptions} />
@@ -186,3 +200,4 @@ export function PdfToolsLauncher({ contextProjectId, readOnly, onRun }: { contex
 }
 
 const operationLabel = (operation: Operation) => ({ "pdf.merge": "合并", "pdf.split": "拆分", "pdf.extract": "提取", "pdf.rotate": "旋转", "pdf.reorder": "重排" })[operation];
+

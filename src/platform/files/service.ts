@@ -1,9 +1,36 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, link, mkdir, open, stat, unlink } from "node:fs/promises";
+import { copyFile, link, mkdir, open, stat, unlink, lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 import { filesDirectory } from "@/platform/db/database";
 import { now, uuidv7 } from "@/platform/shared/ids";
+import { DocumentReadError } from '@/platform/files/document-contracts';
+
+/** Bounded verified snapshot: hash the very same bytes handed to the parser. */
+export async function readManagedFileSnapshot(storageKey: string, expectedSize: number, expectedSha256: string, maximumBytes: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (expectedSize < 1 || expectedSize > maximumBytes) throw new DocumentReadError('resource_limit');
+  const candidate = managedFilePath(storageKey);
+  const details = await lstat(candidate).catch(() => null);
+  if (!details?.isFile() || details.isSymbolicLink()) throw new DocumentReadError('source_unavailable');
+  const [rootReal, candidateReal] = await Promise.all([realpath(filesDirectory), realpath(candidate)]);
+  if (path.dirname(candidateReal) !== rootReal) throw new DocumentReadError('integrity_error');
+  const file = await open(candidate, 'r');
+  try {
+    if ((await file.stat()).size !== expectedSize) throw new DocumentReadError('integrity_error');
+    const bytes = Buffer.alloc(expectedSize), hash = createHash('sha256');
+    let offset = 0;
+    while (offset < expectedSize) {
+      signal.throwIfAborted();
+      const result = await file.read(bytes, offset, Math.min(256 * 1024, expectedSize - offset), offset);
+      if (!result.bytesRead) throw new DocumentReadError('integrity_error');
+      hash.update(bytes.subarray(offset, offset + result.bytesRead)); offset += result.bytesRead;
+    }
+    signal.throwIfAborted();
+    if ((await file.stat()).size !== expectedSize || hash.digest('hex') !== expectedSha256) throw new DocumentReadError('integrity_error');
+    return bytes;
+  } finally { await file.close(); }
+}
 
 export type StoredFile = {
   id: string;

@@ -2,18 +2,21 @@
 
 import { DefaultChatTransport, readUIMessageStream } from 'ai';
 import type { AIActivity, AIContextTarget } from './chat-contracts';
+import type { AIDocumentGrant } from './document-contracts';
 
 /** Uses the SDK's transport and UI message decoder; no application wire format. */
 export async function consumeAIChat(input: {
   threadId: string; expectedRevision: number; requestId: string; text: string;
   context: AIContextTarget;
+  documentRead?: AIDocumentGrant;
+  request?: typeof fetch;
   signal: AbortSignal; onRun(runId: string): void; onText(id: string, text: string): void; onActivity(activity: AIActivity): void; onError(code: string): void;
 }) {
   const transport = new DefaultChatTransport({
     api: '/api/ai',
-    prepareSendMessagesRequest: () => ({ body: { action: 'send', threadId: input.threadId, expectedRevision: input.expectedRevision, requestId: input.requestId, text: input.text, context: input.context } }),
+    prepareSendMessagesRequest: () => ({ body: { action: 'send', threadId: input.threadId, expectedRevision: input.expectedRevision, requestId: input.requestId, text: input.text, context: input.context, ...(input.documentRead ? { documentRead: input.documentRead } : {}) } }),
     async fetch(url, init) {
-      const response = await fetch(url, init);
+      const response = await (input.request ?? fetch)(url, init);
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
         throw new Error(typeof payload?.code === 'string' ? payload.code : 'ai_generation_failed');

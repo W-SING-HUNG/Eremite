@@ -9,21 +9,35 @@ import { AskMessageContent } from './ask-message-content';
 import { Button } from './ui/button';
 import { Select } from './ui/select';
 import { consumeAIChat } from '@/modules/ai/chat-client';
-import { aiChatErrorMessage, type AIActionDisambiguationArtifact, type AIActionDraftArtifact, type AIActionUpdateArtifact, type AIToolRunProposalArtifact, type AIActivity, type AIChatMessage, type AIProviderStatus, type AIThread, type AIThreadDetail } from '@/modules/ai/chat-contracts';
+import { aiChatErrorMessage, type AIActionDisambiguationArtifact, type AIActionDraftArtifact, type AIActionUpdateArtifact, type AIToolRunProposalArtifact, type AIActivity, type AIChatMessage, type AIContextTarget, type AIProviderStatus, type AIThread, type AIThreadDetail } from '@/modules/ai/chat-contracts';
 import { currentAskEremiteContext } from '@/app/_lib/ask-eremite-context';
+import { askSourceGroups } from '@/app/_lib/ask-source-groups';
+import { aiSourceKey, type AISource } from '@/modules/ai/chat-contracts';
+import { documentEvidenceLabel, documentFailureMessage, type AIDocumentDescriptor, type AIDocumentGrant } from '@/modules/ai/document-contracts';
+import type { DocumentFailureCode } from '@/platform/files/document-contracts';
 
-async function api<T>(query = '', body?: object): Promise<T> {
-  const response = await fetch(`/api/ai${query}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { cache: 'no-store' });
+async function requestApi<T>(query = '', body?: object, signal?: AbortSignal, request: typeof fetch = fetch): Promise<T> {
+  const response = await request(`/api/ai${query}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal } : { cache: 'no-store', signal });
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.code ?? 'ai_generation_failed');
   return payload as T;
 }
 
-export function AskEremite() {
+export function AskEremite({ workspace }: { workspace?: {
+  request: typeof fetch; target?: { target: AIContextTarget; label: string }; close(): void;
+  historyRevision?: string;
+  retainIntent?(intent:{key:string;requestId:string;revision:number}):Promise<{key:string;requestId:string;revision:number}>;
+  releaseIntent?(requestId:string):Promise<void>;
+} } = {}) {
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+  const api = useCallback(<T,>(query = '', body?: object, signal?: AbortSignal) =>
+    requestApi<T>(query, body, signal, workspaceRef.current?.request), []);
+
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const context = useMemo(() => currentAskEremiteContext(pathname, searchParams), [pathname, searchParams]);
-  const [open, setOpen] = useState(false);
+  const context = useMemo(() => workspace?.target ?? currentAskEremiteContext(pathname, searchParams), [pathname, searchParams, workspace?.target]);
+  const [open, setOpen] = useState(Boolean(workspace));
   const [threads, setThreads] = useState<AIThread[]>([]);
   const [provider, setProvider] = useState<AIProviderStatus | null>(null);
   const [detail, setDetail] = useState<AIThreadDetail | null>(null);
@@ -34,7 +48,11 @@ export function AskEremite() {
   const [toolTrail, setToolTrail] = useState<AIActivity[]>([]);
   const [loading, setLoading] = useState(false);
   const [initialization, setInitialization] = useState<'loading' | 'ready' | 'failed'>('loading');
-  const [queuedSend, setQueuedSend] = useState<{ text: string; selection: number; contextKey: string } | null>(null);
+  const [queuedSend, setQueuedSend] = useState<{ text: string; selection: number; contextKey: string; documentRead?: AIDocumentGrant } | null>(null);
+  const [documentDescriptor, setDocumentDescriptor] = useState<AIDocumentDescriptor | null>(null);
+  const [documentAuthorization, setDocumentAuthorization] = useState<{ key: string; grant: AIDocumentGrant } | null>(null);
+  const [documentError, setDocumentError] = useState('');
+  const [documentRefresh, setDocumentRefresh] = useState(0);
   const [error, setError] = useState('');
   const [historyMore, setHistoryMore] = useState(false);
   const [streamed, setStreamed] = useState<{ id: string; text: string } | null>(null);
@@ -46,20 +64,25 @@ export function AskEremite() {
   const [toolRunErrors, setToolRunErrors] = useState<Record<string, string>>({});
   const [targetBusy, setTargetBusy] = useState<string | null>(null);
   const [targetErrors, setTargetErrors] = useState<Record<string, string>>({});
-  const active = useRef<{ controller: AbortController; runId?: string; threadId: string } | null>(null);
+  const active = useRef<{ controller: AbortController; runId?: string; threadId: string; documentReadOnly?: boolean } | null>(null);
   const pending = useRef(false);
+  const uncertainIntent = useRef<{ key: string; requestId: string; revision: number } | null>(null);
+  const readOnlyRun = useRef(false);
   const draftPending = useRef(false);
   const updatePending = useRef(false);
   const targetPending = useRef(false);
   const activityCounts = useRef(new Map<AIActivity['kind'], number>());
   const selection = useRef(0);
-  const panelOpen = useRef(false);
+  const panelOpen = useRef(Boolean(workspace));
   const queued = useRef(false);
   const mounted = useRef(true);
   const transcript = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const contextKey = JSON.stringify(context.target);
+  const viewerVersion = pathname.startsWith('/viewer/') ? searchParams.get('version') : null;
+  const contextKey = JSON.stringify(context.target) + (viewerVersion ? `:${viewerVersion}` : '');
+  const documentSelectionKey = `${contextKey}:${detail?.thread.id ?? ''}`;
+  const activeDocumentGrant = documentAuthorization?.key === documentSelectionKey ? documentAuthorization.grant : undefined;
   const clearQueuedSend = useCallback(() => { queued.current = false; setQueuedSend(null); }, []);
   const openAsk = useCallback(() => {
     if (panelOpen.current) return;
@@ -69,9 +92,25 @@ export function AskEremite() {
   useEffect(() => {
     const openFromInspector = () => openAsk();
     window.addEventListener('eremite:open-ask-from-inspector', openFromInspector);
-    return () => window.removeEventListener('eremite:open-ask-from-inspector', openFromInspector);
+    window.addEventListener('eremite:open-ask', openAsk);
+    return () => {
+      window.removeEventListener('eremite:open-ask-from-inspector', openFromInspector);
+      window.removeEventListener('eremite:open-ask', openAsk);
+    };
   }, [openAsk]);
-  const closeAsk = () => { panelOpen.current = false; ++selection.current; clearQueuedSend(); setOpen(false); window.dispatchEvent(new Event('eremite:ask-closed')); };
+  const closeAsk = () => { panelOpen.current = false; ++selection.current; clearQueuedSend(); setDocumentAuthorization(null); setOpen(false); workspaceRef.current?.close(); window.dispatchEvent(new Event('eremite:ask-closed')); };
+
+  useEffect(() => {
+    setDocumentAuthorization(null); setDocumentDescriptor(null); setDocumentError('');
+    if (!open || context.target.kind !== 'content') return;
+    const controller = new AbortController();
+    void api<AIDocumentDescriptor>('', { action: 'describe_document', contentId: context.target.id, ...(viewerVersion ? { fileVersionId: viewerVersion } : {}) }, controller.signal).then(result => {
+      if (!controller.signal.aborted) setDocumentDescriptor(result);
+    }).catch(failure => {
+      if (!controller.signal.aborted && failure.message !== 'unsupported_format') setDocumentError(failure.message);
+    });
+    return () => controller.abort();
+  }, [open, documentSelectionKey, documentRefresh]);
 
   const refreshList = useCallback(async (offset = 0, version = selection.current) => {
     const result = await api<{ threads: AIThread[]; provider: AIProviderStatus }>(offset ? `?offset=${offset}` : '');
@@ -130,6 +169,18 @@ export function AskEremite() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, refreshList, clearQueuedSend]);
 
+  useEffect(() => {
+    if(!workspace||!open||pending.current||loading)return;
+    let cancelled=false;
+    const version=selection.current;
+    void refreshList(0,version).then(async()=>{
+      if(!detail?.thread.id||cancelled||version!==selection.current||pending.current)return;
+      const fresh=await api<AIThreadDetail>(`?threadId=${detail.thread.id}`);
+      if(!cancelled&&mounted.current&&version===selection.current&&!pending.current)setDetail(fresh);
+    }).catch(()=>{});
+    return ()=>{cancelled=true;};
+  },[workspace?.historyRevision]);
+
   const runningMessage = detail?.messages.find(message => message.status === 'running');
   useEffect(() => {
     if (!open || !detail?.messages.some(message => message.toolRunProposals.some(item => item.lifecycle === 'accepted' && item.run?.status === 'running'))) return;
@@ -163,7 +214,7 @@ export function AskEremite() {
 
   function toLatest() {
     const node = transcript.current;
-    if (node) node.scrollTo({ top: node.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    if (node) node.scrollTop = node.scrollHeight;
     setFollowing(true);
   }
 
@@ -186,7 +237,7 @@ export function AskEremite() {
     if (pending.current || !text.trim() || queued.current) return;
     if (initialization === 'loading' || loading) {
       queued.current = true;
-      setQueuedSend({ text: text.trim(), selection: selection.current, contextKey });
+      setQueuedSend({ text: text.trim(), selection: selection.current, contextKey, ...(activeDocumentGrant ? { documentRead: activeDocumentGrant } : {}) });
       return;
     }
     if (initialization === 'failed') { setError('ai_generation_failed'); return; }
@@ -203,19 +254,21 @@ export function AskEremite() {
     if (initialization === 'failed') return;
     if (!provider?.configured) { setError('ai_unavailable'); return; }
     if (runningMessage) { setError('ai_run_active'); return; }
-    void send(queuedSend.text);
+    void send(queuedSend.text, queuedSend.documentRead);
     // A queued request is consumed once, using the fully loaded current selection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [queuedSend, open, initialization, loading, provider, runningMessage, contextKey, clearQueuedSend]);
 
-  async function send(submitted = text.trim()) {
+  async function send(submitted = text.trim(), submittedGrant = activeDocumentGrant) {
     if (!panelOpen.current || loading || initialization !== 'ready' || pending.current || !submitted || !provider?.configured || runningMessage) return;
     const version = selection.current;
     pending.current = true; activityCounts.current.clear(); setBusy(true); setPhase('sending'); setActivity(null); setToolTrail([]); setError(''); setStreamed(null); setFollowing(true);
     let thread = detail?.thread;
     const controller = new AbortController();
-    const current = { controller, threadId: thread?.id ?? '', runId: undefined as string | undefined };
+    const current = { controller, threadId: thread?.id ?? '', runId: undefined as string | undefined, documentReadOnly: Boolean(submittedGrant) };
     active.current = current;
+    readOnlyRun.current = Boolean(submittedGrant);
+    setDocumentAuthorization(null);
     try {
       if (!thread) thread = await api<AIThread>('', { action: 'create' });
       controller.signal.throwIfAborted();
@@ -224,8 +277,18 @@ export function AskEremite() {
       setText('');
       const optimistic: AIChatMessage = { id: crypto.randomUUID(), thread_id: thread.id, ordinal: (detail?.messages.at(-1)?.ordinal ?? 0) + 1, role: 'user', content: submitted, created_at: new Date().toISOString(), run_id: null, status: null, error_code: null, model: null, sources: [], activities: [], actionDrafts: [], actionUpdates: [], actionDisambiguations: [], toolRunProposals: [] };
       setDetail(previous => ({ thread: thread!, messages: [...(previous?.messages ?? []), optimistic], hasOlder: previous?.hasOlder ?? false }));
-      await consumeAIChat({ threadId: thread.id, expectedRevision: thread.revision, requestId: crypto.randomUUID(), text: submitted, context: context.target, signal: controller.signal,
-        onRun: runId => { current.runId = runId; if (mounted.current) setPhase(previous => previous === 'stopping' ? previous : 'waiting'); },
+      const intentKey = JSON.stringify([thread.id, contextKey, submitted]);
+      const priorIntent = workspaceRef.current && uncertainIntent.current?.key === intentKey ? uncertainIntent.current : null;
+      const proposed = priorIntent ?? { key: intentKey, requestId: crypto.randomUUID(), revision: thread.revision };
+      const intent = workspaceRef.current?.retainIntent ? await workspaceRef.current.retainIntent(proposed) : proposed;
+      controller.signal.throwIfAborted();
+      if (workspaceRef.current) uncertainIntent.current = intent;
+      const clearIntent = () => {
+        uncertainIntent.current = null;
+        void workspaceRef.current?.releaseIntent?.(intent.requestId).catch(()=>{});
+      };
+      await consumeAIChat({ request: workspaceRef.current?.request, threadId: thread.id, expectedRevision: intent.revision, requestId: intent.requestId, text: submitted, context: context.target, documentRead: submittedGrant, signal: controller.signal,
+        onRun: runId => { current.runId = runId; clearIntent(); if (mounted.current) setPhase(previous => previous === 'stopping' ? previous : 'waiting'); },
         onText: (id, content) => { if (mounted.current) { setStreamed({ id, text: content }); if (content) setPhase(previous => previous === 'stopping' || previous === 'tool' ? previous : 'streaming'); } },
         onActivity: event => {
           if (!mounted.current) return;
@@ -247,10 +310,16 @@ export function AskEremite() {
         },
         onError: code => { if (mounted.current) setError(code); },
       });
+      clearIntent();
     } catch (failure) {
+      if (failure instanceof Error && failure.message === 'ai_duplicate_request'){
+        const requestId=uncertainIntent.current?.requestId;
+        if(requestId)void workspaceRef.current?.releaseIntent?.(requestId).catch(()=>{});
+        uncertainIntent.current=null;
+      }
       if (mounted.current && version === selection.current) {
         setError(active.current?.controller.signal.aborted ? 'ai_cancelled' : failure instanceof Error ? failure.message : 'ai_generation_failed');
-        if (!active.current?.runId) setText(previous => previous || submitted);
+        if (!active.current?.runId && (!(failure instanceof Error) || failure.message !== 'ai_duplicate_request')) setText(previous => previous || submitted);
       }
     } finally {
       active.current = null;
@@ -261,6 +330,7 @@ export function AskEremite() {
         } catch { if (mounted.current && version === selection.current) setError('ai_generation_failed'); }
       }
       pending.current = false;
+      if (mounted.current && version === selection.current) setDocumentRefresh(previous => previous + 1);
       if (mounted.current) { setBusy(false); setPhase('idle'); setActivity(null); activityCounts.current.clear(); inputRef.current?.focus(); }
     }
   }
@@ -277,13 +347,30 @@ export function AskEremite() {
     } catch { current?.controller.abort(); setError('ai_generation_failed'); setPhase('idle'); }
   }
 
+  function continueDocument(source: AISource) {
+    if (!source.document?.nextCursor || !source.fileVersionId || context.target.kind !== 'content' || context.target.id !== source.id) return;
+    clearQueuedSend();
+    void send(text.trim() || '请继续阅读这份文档，并说明本次实际读取的范围。', { contentId: source.id, fileVersionId: source.fileVersionId, sha256: source.document.sha256, byteSize: source.document.byteSize, cursor: source.document.nextCursor });
+  }
+
   async function loadOlder() {
-    if (!detail) return; setLoading(true);
+    if (!detail || loading) return;
+    const version = selection.current;
+    setLoading(true);
     try {
       const older = await api<AIThreadDetail>(`?threadId=${detail.thread.id}&before=${detail.messages[0].ordinal}`);
-      setDetail({ ...older, messages: [...older.messages, ...detail.messages] });
-    } catch { setError('ai_generation_failed'); }
-    finally { setLoading(false); }
+      if (!mounted.current || version !== selection.current) return;
+      const node = transcript.current;
+      const height = node?.scrollHeight ?? 0, top = node?.scrollTop ?? 0;
+      setFollowing(false);
+      setDetail(current => current?.thread.id === older.thread.id
+        ? { ...current, hasOlder: older.hasOlder, messages: [...older.messages.filter(item => !current.messages.some(existing => existing.id === item.id)), ...current.messages] }
+        : current);
+      requestAnimationFrame(() => {
+        if (node && node === transcript.current && version === selection.current) node.scrollTop = top + node.scrollHeight - height;
+      });
+    } catch { if (mounted.current && version === selection.current) setError('ai_generation_failed'); }
+    finally { if (mounted.current && version === selection.current) setLoading(false); }
   }
 
   async function updateDraft(messageId: string, draft: AIActionDraftArtifact, action: 'confirm_action_draft' | 'reject_action_draft') {
@@ -374,7 +461,7 @@ export function AskEremite() {
   }
 
   const running = busy || Boolean(runningMessage);
-  const failedDraftInCurrentRun = toolTrail.some(item => item.kind === 'draft' && item.state === 'failed')
+  const failedDraftInCurrentRun = !readOnlyRun.current && toolTrail.some(item => item.kind === 'draft' && item.state === 'failed')
     && !toolTrail.some(item => item.kind === 'draft' && item.state === 'succeeded');
   const lastAssistant = detail?.messages.filter(message => message.role === 'assistant').at(-1);
   const statusText = phase === 'stopping' ? '正在停止，已产生的内容会保留'
@@ -387,29 +474,34 @@ export function AskEremite() {
     : lastAssistant?.status === 'completed' ? '回复已完成'
     : lastAssistant?.status === 'cancelled' ? '已停止，内容已保留'
     : lastAssistant?.status === 'failed' ? '回复中断，已保留现有内容'
-    : '会话保存在本机';
+    : workspace ? '对话将在授权设备间同步' : '会话保存在本机';
   const suggestions = context.target.kind === 'project' ? ['总结这个专案', '找出这个专案的行动项', '为这个专案创建一个任务']
     : context.target.kind === 'content' ? ['总结这份资料', '这份资料有哪些行动项？', '根据这份资料创建一个任务']
       : context.target.kind === 'actions' ? ['查看待办行动', '总结当前行动', '创建一个任务']
         : ['总结最近的资料', '查找待办行动', '创建一个任务'];
 
   return <>
-    <button className="ask-eremite-trigger ui-button ui-button--secondary" type="button" onClick={openAsk} aria-label="打开 Ask Eremite"><MessageCircle size={18} />Ask Eremite</button>
-    <Dialog open={open} onClose={closeAsk} title="Ask Eremite" description="可以读取资料并提出待确认的任务或文件操作；只有你确认后才会执行。" className="ask-eremite-panel">
+    {!workspace && <button className="ask-eremite-trigger ui-button ui-button--secondary" type="button" onClick={openAsk} aria-label="打开 Ask Eremite"><MessageCircle size={18} />Ask Eremite</button>}
+    <Dialog open={open} onClose={closeAsk} title="Ask Eremite" description="行动与文件操作均需您确认后执行。" className="ask-eremite-panel">
       <div className="ask-toolbar">
-        <Select label="历史会话" placeholder="历史会话" value={detail?.thread.id ?? ''} disabled={busy || loading} options={threads.map(thread => ({ value: thread.id, label: thread.title }))} onValueChange={id => void loadThread(id)} />
-        <Button onClick={() => void newChat()} disabled={busy || loading}><Plus size={16} />新对话</Button>
+        <Select label="历史会话" placeholder="历史会话" value={detail?.thread.id ?? ''} disabled={busy || loading || !threads.length} options={threads.map(thread => ({ value: thread.id, label: thread.title }))} onValueChange={id => void loadThread(id)} />
+        <Button onClick={() => void newChat()} disabled={busy || loading || !provider?.configured}><Plus size={16} />新对话</Button>
       </div>
       {historyMore && <Button size="small" onClick={() => void refreshList(threads.length).catch(() => setError('ai_generation_failed'))} disabled={busy || loading}>更多历史</Button>}
-      <div className="ask-context"><span key={context.label} className="ask-context__scope">基于{context.label}</span><span className="ask-context__model">{provider ? provider.configured ? provider.model : 'Provider 未配置' : '正在读取模型状态…'}</span></div>
-      {provider && !provider.configured && <p className="ask-notice">AI Provider 尚未配置或需要重新输入 API Key。请前往设置 → AI。历史会话仍可查看。</p>}
-      <div className="ask-transcript"><div ref={transcript} className="ask-messages" aria-label="对话消息" tabIndex={0} onScroll={trackScroll}>
+      <div className="ask-context"><span key={context.label} className="ask-context__scope">{context.target.kind === 'global' ? '工作区' : '当前范围 · ' + context.label}</span>{(!provider || provider.configured) && <span className="ask-context__model">{provider?.model ?? '正在读取模型状态…'}</span>}</div>
+      <details className="ask-privacy" open={context.target.kind === "content" || Boolean(activeDocumentGrant)}><summary>上下文与资料使用方式</summary><small>{workspace
+        ? "对话历史、当前上下文及 TXT、Markdown 的部分正文可能发送至所选模型服务。读取 PDF 或 DOCX 正文需要单次授权。本轮问答保存在私人工作区，并在授权设备间同步。后续模型请求不会自动包含本轮问答。"
+        : "对话历史、当前上下文及 TXT、Markdown 的部分正文可能发送至所选模型服务。PDF/DOCX 正文需本次授权，该轮提问和回答保留在本地，不自动带入后续请求。"}</small></details>
+      {provider && !provider.configured && <p className="ask-notice" role="status">{workspace ? "模型服务尚未配置，暂时无法发送消息。" : "AI Provider 尚未配置或需要重新输入 API Key。请前往设置 → AI。历史会话仍可查看。"}</p>}
+      <div className="ask-transcript" data-loading={loading || undefined}><div ref={transcript} className="ask-messages" aria-label="对话消息" tabIndex={0} onScroll={trackScroll}>
         {detail?.hasOlder && <Button disabled={loading || busy} onClick={() => void loadOlder()}>加载更早的消息</Button>}
-        {!detail?.messages.length && !busy && <div className="ask-empty"><MessageCircle size={28} /><h3>从{context.label}开始</h3><p>可以先问一个问题，或试试下面的提议。</p><div className="ask-suggestions">{suggestions.map(suggestion => <button type="button" key={suggestion} onClick={() => { clearQueuedSend(); setText(suggestion); inputRef.current?.focus(); }}>{suggestion}</button>)}</div></div>}
-        {detail?.messages.map(message => <article className={`ask-message ask-message--${message.role}`} key={message.id}>
+        {loading && !detail && <div className="ask-loading" aria-hidden="true"><div /><div /><div /></div>}
+        {!detail?.messages.length && !busy && !loading && provider && !provider.configured && <div className="ask-empty"><MessageCircle size={28} aria-hidden="true" /><h3>{threads.length ? "历史对话" : "暂无历史对话"}</h3>{threads.length > 0 && <p>选择历史会话，查看之前的提问和回复。</p>}</div>}
+        {!detail?.messages.length && !busy && !loading && provider?.configured && <div className="ask-empty"><MessageCircle size={28} /><h3>{context.target.kind === 'global' ? '您想了解什么？' : '围绕' + context.label + '提问'}</h3><p>输入问题，或选择下方示例编辑后发送。</p><div className="ask-suggestions">{suggestions.map(suggestion => <button type="button" key={suggestion} onClick={() => { clearQueuedSend(); setText(suggestion); inputRef.current?.focus(); }}>{suggestion}</button>)}</div></div>}
+        {detail?.messages.map(message => <article className={`ask-message ask-message--${message.role}`} data-status={message.status ?? undefined} key={message.id}>
           <strong>{message.role === 'user' ? '你' : 'Ask Eremite'}</strong>
           <div className="ask-message-text"><AskMessageContent role={message.role} content={message.toolRunProposals.length > 0 ? message.toolRunProposals.some(item => item.lifecycle === 'pending')
-            ? '我准备了以下文件操作提案。只有你确认后，Host 才会执行。'
+            ? '请核对以下文件操作。确认后才会执行。'
             : '这次文件操作的实际状态如下，以正式运行记录为准。' : message.actionUpdates.length > 0
             ? message.actionUpdates.some(item => item.lifecycle === 'pending' || item.lifecycle === 'applying')
               ? '我准备了以下修改建议。只有你点击应用后，任务才会改变。'
@@ -421,7 +513,21 @@ export function AskEremite() {
             : streamed?.id === message.id && streamed.text.length >= message.content.length ? streamed.text || statusText : message.content || (message.status === 'running' ? statusText : '未生成回答')} /></div>
           {message.error_code && <small>{aiChatErrorMessage(message.error_code)}</small>}
           {message.activities.length > 0 && <ActivityTrail activities={message.activities} />}
-          {message.sources.length > 0 && <details className="ask-sources"><summary>参考来源 · {message.sources.length}</summary><div>{message.sources.map(source => <Link href={source.href} onClick={closeAsk} key={`${source.module}:${source.entity}:${source.id}:${source.revision ?? ''}`}>{source.label}</Link>)}</div></details>}
+          {message.sources.length > 0 && (() => {
+            const groups = askSourceGroups(message.sources);
+            return <details className="ask-sources"><summary>参考来源 · {groups.length}</summary><div>{groups.map(group => {
+              const source = group.source;
+              return <div className="ask-document-source" key={group.key}>
+                <Link href={source.href} title={source.fileVersionId ? `固定版本 ${source.fileVersionId}` : undefined} onClick={closeAsk}>{source.label}{source.document ? ` · 版本 ${source.document.versionNumber}` : source.fileVersionId ? ' · 固定版本' : ''}</Link>
+                {group.entries.filter(entry => entry.document).map((source, index) => source.document && <div key={`${aiSourceKey(source)}:${index}`}>
+                  <p><Link href={source.href} onClick={closeAsk}>{documentEvidenceLabel(source.document)}</Link></p>
+                  <small>{source.document.scope === 'main_body' ? '仅主正文；不含页眉页脚、脚注、批注、图片及其他排除内容。' : '按 PDF 文本顺序提取，复杂排版顺序可能不同。'} SHA-256：{source.document.sha256.slice(0, 12)}</small>
+                  {source.document.warnings.length > 0 && <small>提取说明：{source.document.warnings.map(documentWarningLabel).join('；')}</small>}
+                  {source.document.nextCursor && <Button size="small" disabled={running || loading || context.target.kind !== 'content' || context.target.id !== source.id} onClick={() => continueDocument(source)}>授权并继续阅读此版本</Button>}
+                </div>)}
+              </div>;
+            })}</div></details>;
+          })()}
           {message.actionDrafts.length > 0 && <div className="ask-draft-artifacts"><span>已创建的行动草稿</span>{message.actionDrafts.map(draft => <ActionDraftCard key={draft.actionId} draft={draft} busy={draftBusy?.id === draft.actionId ? draftBusy.action : null} error={draftErrors[draft.actionId]} onRefresh={() => void refreshDrafts(message.thread_id, draft.actionId)} onConfirm={() => void updateDraft(message.id, draft, 'confirm_action_draft')} onReject={() => void updateDraft(message.id, draft, 'reject_action_draft')} />)}</div>}
           {message.actionDisambiguations.length > 0 && <div className="ask-draft-artifacts">{message.actionDisambiguations.map(outcome => <ActionDisambiguationCard key={outcome.id} outcome={outcome} busy={targetBusy === outcome.id} error={targetErrors[outcome.id]} onChoose={candidate => void chooseActionTarget(message.id, outcome, candidate)} />)}</div>}
           {message.actionUpdates.length > 0 && <div className="ask-draft-artifacts"><span>建议修改任务</span>{message.actionUpdates.map(proposal => <ActionUpdateCard key={proposal.id} proposal={proposal} busy={updateBusy?.id === proposal.id ? updateBusy.action : null} error={updateErrors[proposal.id]} onRefresh={() => void refreshUpdate(message.thread_id, proposal.id)} onApply={() => void updateActionProposal(message.id, proposal, 'apply_action_update')} onReject={() => void updateActionProposal(message.id, proposal, 'reject_action_update')} />)}</div>}
@@ -433,13 +539,20 @@ export function AskEremite() {
       {running && toolTrail.length > 0 && !detail?.messages.some(message => message.run_id === active.current?.runId && message.activities.length > 0) && <ActivityTrail activities={toolTrail} live />}
       <div className={`ask-status${running ? ' ask-status--running' : ''}`} data-phase={running && phase === 'idle' ? 'waiting' : phase} role="status" aria-live="polite"><span className="ask-status__indicator" aria-hidden="true">{running && (phase === 'waiting' || phase === 'tool' || phase === 'idle') ? <span className="ask-waiting-dots"><i /><i /><i /></span> : <span className="ask-status__mark" />}</span><span>{statusText}</span></div>
       {error && <p className="ask-error" role="alert">{initialization === 'failed' ? '会话初始化失败，输入已保留。请关闭后重新打开，再发送。' : aiChatErrorMessage(error)}</p>}
-      <form className="ask-compose" onSubmit={event => { event.preventDefault(); requestSend(); }}>
+      <form className="ask-compose" hidden={Boolean(provider && !provider.configured && !text && !busy)} onSubmit={event => { event.preventDefault(); requestSend(); }}>
+        {documentDescriptor && <div className="ask-document-consent"><label><input type="checkbox" checked={Boolean(activeDocumentGrant)} disabled={running || !documentDescriptor.supported} onChange={event => { clearQueuedSend(); const { contentId, fileVersionId, sha256, byteSize } = documentDescriptor; setDocumentAuthorization(event.target.checked ? { key: documentSelectionKey, grant: { contentId, fileVersionId, sha256, byteSize } } : null); }} />本次允许读取正文 · {documentDescriptor.originalName} · 版本 {documentDescriptor.versionNumber}{documentDescriptor.isCurrent ? '' : '（历史版本）'}</label><small>{documentDescriptor.supported ? '授权仅适用于本次提问和选定版本。正文片段将发送至模型服务。本轮为只读问答，后续提问需重新授权。' : '文件超过正文阅读安全上限。'}</small></div>}
+        {documentError && <small role="status">{documentFailureMessage(documentError as DocumentFailureCode) ?? '正文描述不可用'}</small>}
         <label className="sr-only" htmlFor="ask-message">向 Ask Eremite 提问</label>
-        <textarea ref={inputRef} data-overlay-initial-focus id="ask-message" placeholder={running ? '可以先写下一条消息…' : '输入问题…'} value={text} maxLength={8000} onChange={event => { clearQueuedSend(); setText(event.target.value); }} rows={3} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); requestSend(); } }} />
-        <div className="ask-compose-actions"><small>{running ? '完成当前回复后即可发送下一条' : 'Enter 发送 · Shift + Enter 换行'}</small><div className="ask-compose__primary">{running ? <Button type="button" onClick={() => void stop()} disabled={phase === 'stopping'}><Square size={16} />{phase === 'stopping' ? '正在停止…' : '停止'}</Button> : <Button type="submit" variant="primary" disabled={loading || !provider?.configured || !text.trim()}><Send size={16} />发送</Button>}</div></div>
+        <textarea ref={inputRef} data-overlay-initial-focus id="ask-message" placeholder={provider && !provider.configured ? '暂时无法发送' : running ? '可以先写下一条消息…' : '输入问题…'} value={text} maxLength={8000} onChange={event => { clearQueuedSend(); setText(event.target.value); }} rows={3} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); requestSend(); } }} />
+        <div className="ask-compose-actions"><small>{provider && !provider.configured ? "模型服务不可用" : running ? '完成当前回复后即可发送下一条' : 'Enter 发送 · Shift + Enter 换行'}</small><div className="ask-compose__primary">{running ? <Button type="button" onClick={() => void stop()} disabled={phase === 'stopping'}><Square size={16} />{phase === 'stopping' ? '正在停止…' : '停止'}</Button> : <Button type="submit" variant="primary" disabled={loading || !provider?.configured || !text.trim()}><Send size={16} />发送</Button>}</div></div>
       </form>
     </Dialog>
   </>;
+}
+
+function documentWarningLabel(code: string) {
+  const labels: Record<string, string> = { main_body_only: '仅主正文', no_layout_pagination: '无版面页码', external_relationships_ignored: '已忽略外部资源', unresolved_style: '部分样式无法解析', excluded_body_content: '存在已排除内容', field_instructions_ignored: '未执行字段指令', hidden_text_ignored: '未读取隐藏文字', unresolved_numbering: '部分编号定义不完整', incomplete_field: '存在不完整字段', pdf_content_order_not_layout: '文本顺序可能不同于版面', no_text_in_returned_range: '本段无可提取文字' };
+  return labels[code] ?? '部分内容未提取';
 }
 
 const activityLabel: Record<AIActivity['kind'], string> = { search: '正在搜索资料…', content: '正在读取资料…', project: '正在读取专案…', actions: '正在查看行动…', draft: '正在创建行动草稿…', update: '正在准备修改提案…', 'tool-run': '正在准备文件操作提案…' };

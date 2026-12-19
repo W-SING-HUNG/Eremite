@@ -1,0 +1,12 @@
+[Unit]
+Description=Schedule Eremite Cloud completed snapshot encrypted export
+
+[Timer]
+OnCalendar=*-*-* *:10:00 UTC
+Persistent=true
+RandomizedDelaySec=2m
+AccuracySec=1m
+Unit=eremite-cloud-transfer.service
+
+[Install]
+WantedBy=timers.target

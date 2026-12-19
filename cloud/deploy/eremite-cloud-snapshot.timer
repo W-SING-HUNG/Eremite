@@ -1,0 +1,12 @@
+[Unit]
+Description=Schedule Eremite Cloud consistent local snapshot
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:00:00 UTC
+Persistent=true
+RandomizedDelaySec=2m
+AccuracySec=1m
+Unit=eremite-cloud-snapshot.service
+
+[Install]
+WantedBy=timers.target

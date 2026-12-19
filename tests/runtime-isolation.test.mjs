@@ -21,8 +21,11 @@ for (const [packagePath, metadata] of Object.entries(lockfile.packages)) {
 
 const packageJson = JSON.parse(await readFile(path.join(projectRoot, "package.json"), "utf8"));
 for (const command of ["dev", "build", "start"]) {
-  assert.equal(packageJson.scripts[command], `node scripts/run-next.mjs ${command}`);
+  assert.equal(packageJson.scripts[`${command}:legacy`], `node scripts/run-next.mjs ${command}`);
 }
+assert.equal(packageJson.scripts.dev, "node scripts/cloud-review.mjs start");
+assert.equal(packageJson.scripts.build, "npm run build:cloud");
+assert.equal(packageJson.scripts.start, "node scripts/cloud-start.mjs");
 
 const nextConfig = await readFile(path.join(projectRoot, "next.config.ts"), "utf8");
 assert.match(nextConfig, /EREMITE_NEXT_DIST_DIR/);

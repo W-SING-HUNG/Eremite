@@ -1,32 +1,11 @@
-# Security policy
+# 安全报告 · Security
 
-## Supported Versions
+如发现账号访问、设备授权、文件处理、数据隔离或同步相关的安全问题，请使用 [GitHub 私密漏洞报告](https://github.com/W-SING-HUNG/Eremite/security/advisories/new)。
 
-This policy covers Eremite v1.7.0 source-first distribution. Earlier versions
-have no declared security maintenance commitment.
+请提供受影响的版本或源码标识、操作系统、复现条件、预期结果和实际影响。请使用示例数据，并在截图或日志中移除真实文件、令牌、验证码和个人资料。
 
-## Reporting a Vulnerability
+## Report a vulnerability
 
-GitHub Private Vulnerability Reporting is enabled.
+Use [GitHub private vulnerability reporting](https://github.com/W-SING-HUNG/Eremite/security/advisories/new). Include the affected version, platform, reproduction steps and impact. Use synthetic examples and redact personal information and credentials.
 
-Report security vulnerabilities privately through this repository's
-**Security → Advisories → Report a vulnerability**, or use
-[Report a vulnerability](https://github.com/W-SING-HUNG/Eremite/security/advisories/new).
-
-Do not disclose sensitive vulnerability details in public Issues. Do not submit
-API keys, credentials, databases, private files or raw Provider responses.
-Include the affected version, a minimal synthetic reproduction, impact and
-sanitized diagnostics. Share only what is needed to reproduce.
-No response SLA or resolution timeline is promised.
-
-## Local security boundary
-
-Eremite is a single-user application running on the local machine. Supported
-dev/start scripts bind to IPv4 loopback (127.0.0.1). Do not expose it through a
-public interface, reverse proxy or port forwarding. Local authentication is not
-a deployment security model for internet hosting. Protect the OS account,
-Credential Manager, data directory and backups.
-
-AI is optional and Provider calls are explicit outbound requests. Review what
-context you send and your Provider's privacy policy. AI output remains a proposal
-until confirmation; Host validation and authentication still apply.
+For general questions, see [Support](SUPPORT.md).

@@ -4,7 +4,7 @@ export type MutationFailure = { ok: false; code: MutationErrorCode; message: str
 
 export type MutationResult<T = undefined> =
   | { ok: true; value: T }
-  | MutationFailure;
+  | (MutationFailure & { waitForSync?: (signal: AbortSignal) => Promise<MutationResult<T>> });
 
 export function mutationSuccess<T>(value: T): MutationResult<T> {
   return { ok: true, value };

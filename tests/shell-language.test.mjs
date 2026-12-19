@@ -23,11 +23,14 @@ const files = [
 const sources = await Promise.all(files.map((file) => readFile(new URL(file, import.meta.url), "utf8")));
 const [shell, header, lifecycle, projects, content, tree] = sources;
 const combined = sources.join("\n");
+const commandTrigger = await readFile(new URL("../src/app/_components/command-trigger.tsx", import.meta.url), "utf8");
 const searchService = await readFile(new URL("../src/modules/search/service.ts", import.meta.url), "utf8");
 
 assert.match(shell, /aria-label="专案导航"/);
 assert.match(shell, /aria-current=\{pathname === href \? "page" : undefined\}/);
-assert.match(shell, /aria-label="打开命令面板"/);
+assert.match(shell, /export \{ CommandTrigger \} from "\.\/command-trigger"/);
+assert.match(combined, /<CommandTrigger/);
+assert.match(commandTrigger, /aria-label="打开命令面板"/);
 assert.match(shell, /全部专案/);
 assert.match(header, /\["content", "资料"\]/);
 assert.match(header, /\["actions", "行动"\]/);

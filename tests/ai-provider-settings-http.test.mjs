@@ -12,6 +12,7 @@ const headers = { cookie: `eremite_session=${fixture.sessionId}`, origin: fixtur
 const post = (action, options = {}) => fetch(`${fixture.baseURL}/api/settings/ai`, { method: "POST", headers: { ...headers, ...options.headers }, body: JSON.stringify(action) });
 const read = () => fetch(`${fixture.baseURL}/api/settings/ai`, { headers });
 const probeRequests = [];
+const probeAuthorizations = [];
 const probePhases = [];
 let capabilities = { text: true, structuredOutput: true, toolCalling: true };
 const privateProviderDetails = { message: "raw-settings-provider-error", body: "private-settings-provider-body", stack: "private-settings-provider-stack", credential: probeKey, url: "https://private-provider.invalid/?key=" + probeKey };
@@ -20,6 +21,7 @@ const probe = createServer(async (request, response) => {
   for await (const chunk of request) body += chunk;
   const parsed = JSON.parse(body);
   probeRequests.push(parsed.model);
+  probeAuthorizations.push(request.headers.authorization);
   const tool = parsed.tool_choice !== undefined;
   const structured = parsed.response_format !== undefined;
   const phase = structured ? "structured" : parsed.tools?.[0]?.function?.name ?? "text";
@@ -101,6 +103,23 @@ try {
   assert.equal(savedText.includes(probeKey), false);
   assert.equal(JSON.parse(savedText).source, "app");
   assert.equal(JSON.parse(savedText).hasApiKey, true);
+  const originalProfile = profileSnapshot();
+  const originalSettings = await (await read()).json();
+  const requestCount = probeRequests.length;
+  const originalProviderRequests = fixture.stats.started;
+  for (const baseURL of [probeURL, fixture.providerURL + '/other-path']) {
+    for (const action of ['test', 'save']) {
+      const rejected = await post({ action, baseURL, model: 'must-not-change', apiKey: ' ' });
+      assert.equal(rejected.status, 400);
+      assert.deepEqual(await rejected.json(), { code: 'ai_api_key_missing' });
+      assert.deepEqual(profileSnapshot(), originalProfile);
+      assert.deepEqual(await (await read()).json(), originalSettings);
+      assert.equal(probeRequests.length, requestCount, 'new candidate endpoint received zero requests');
+      assert.equal(fixture.stats.started, originalProviderRequests, 'changed path received zero requests');
+    }
+  }
+  assert.equal((await post({ action: 'test', baseURL: probeURL, model: 'explicit-new-key', apiKey: probeKey })).status, 200);
+  assert.deepEqual(profileSnapshot(), originalProfile, 'explicit candidate test still does not save');
   await assertCandidateMatrix();
   const aiPost = body => fetch(`${fixture.baseURL}/api/ai`, { method: "POST", headers, body: JSON.stringify(body) });
   const thread = await (await aiPost({ action: "create" })).json();
@@ -127,6 +146,8 @@ try {
   assert.equal((await (await read()).json()).source, "environment");
   assert.equal(fixture.output.join("").includes(key), false);
   assert.equal(fixture.output.join("").includes(probeKey), false);
+  assert.ok(probeAuthorizations.length > 0 && probeAuthorizations.every(value => value === `Bearer ${probeKey}`), 'candidate endpoint only receives the explicitly supplied fictional key');
+  console.log('URL-change HTTP boundary PASS: blank-Key save/test rejected with unchanged profile and zero candidate requests; explicit new candidate credentials used.');
   console.log("AI Settings HTTP gate passed: auth/origin, 8 capability combinations for environment and app settings, candidate non-persistence, private response, app override, in-flight snapshot, new model, revert.");
 } finally {
   try {

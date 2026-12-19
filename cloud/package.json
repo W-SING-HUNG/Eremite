@@ -1,0 +1,29 @@
+{
+  "name": "eremite-cloud-foundation",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Eremite workspace server",
+  "engines": {
+    "node": "24.23.0"
+  },
+  "dependencies": {
+    "next": "16.5.0",
+    "otpauth": "9.4.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "iconv-lite": "0.7.0",
+    "@ai-sdk/openai-compatible": "3.0.53",
+    "ai": "7.0.107",
+    "zod": "4.6.7",
+    "@rgrove/parse-xml": "5.0.0",
+    "jszip": "3.10.1",
+    "pdfjs-dist": "6.2.108",
+    "undici": "7.30.4"
+  },
+  "overrides": {
+    "source-map-js": "1.2.2",
+    "undici": "$undici"
+  },
+  "license": "Apache-2.0"
+}

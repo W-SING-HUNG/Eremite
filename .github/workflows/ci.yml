@@ -37,9 +37,11 @@ jobs:
       - name: "Set up Node.js"
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
-          node-version: "24.15.0"
+          node-version: "24.23.0"
           cache: npm
-          cache-dependency-path: package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            cloud/package-lock.json
       - name: "Verify Node.js version"
         run: |
           $nodeVersion = node --version
@@ -47,15 +49,15 @@ jobs:
           Write-Output $nodeVersion
           npm.cmd --version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ($nodeVersion -cne 'v24.15.0') { throw 'Node.js 24.15.0 is required' }
-      - name: "Provision official qpdf 12.4.0"
+          if ($nodeVersion -cne 'v24.23.0') { throw 'Node.js 24.23.0 is required' }
+      - name: "Provision official qpdf 12.4.3"
         run: |
           $qpdfRoot = Join-Path $env:RUNNER_TEMP 'eremite-ci-qpdf'
           New-Item -ItemType Directory -Path $qpdfRoot -ErrorAction Stop | Out-Null
-          $archive = Join-Path $qpdfRoot 'qpdf-12.4.0-msvc64.zip'
-          Invoke-WebRequest -Uri 'https://github.com/qpdf/qpdf/releases/download/v12.4.0/qpdf-12.4.0-msvc64.zip' -OutFile $archive
+          $archive = Join-Path $qpdfRoot 'qpdf-12.4.3-msvc64.zip'
+          Invoke-WebRequest -Uri 'https://github.com/qpdf/qpdf/releases/download/v12.4.3/qpdf-12.4.3-msvc64.zip' -OutFile $archive
           $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($digest -cne '5bcb25353f7e6df92b5625dbcfe52a5c34a2a5fba2d1a8b98b8a6a0972c3ff72') { throw 'qpdf asset SHA-256 mismatch' }
+          if ($digest -cne 'ca71e0cf021ba87613d791ac4c5ce735c10b6e21aee3ed1dae40a87f48cb7e30') { throw 'qpdf asset SHA-256 mismatch' }
           Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $qpdfRoot 'runtime')
           $executables = @(Get-ChildItem -LiteralPath (Join-Path $qpdfRoot 'runtime') -Filter qpdf.exe -File -Recurse)
           if ($executables.Count -ne 1) { throw 'Expected exactly one official qpdf executable' }
@@ -65,7 +67,7 @@ jobs:
           $qpdfOutput = @(qpdf --version)
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $qpdfOutput | Write-Output
-          if ($qpdfOutput.Count -eq 0 -or $qpdfOutput[0] -cne 'qpdf version 12.4.0') { throw 'qpdf exactly 12.4.0 is required' }
+          if ($qpdfOutput.Count -eq 0 -or $qpdfOutput[0] -cne 'qpdf version 12.4.3') { throw 'qpdf exactly 12.4.3 is required' }
       - name: "Create isolated data directory"
         run: |
           $dataDir = [IO.Path]::GetFullPath((Join-Path $env:RUNNER_TEMP 'eremite-ci-data'))
@@ -81,15 +83,17 @@ jobs:
         run: |
           node scripts/check-public-exposure.mjs --include-untracked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tests/public-exposure.test.mjs
+          node scripts/repository-policy.mjs --regression
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node tests/public-bytes.test.mjs
+          node tests/repository-files.test.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: "Install locked dependencies"
         run: |
           npm.cmd ci
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git diff --exit-code -- package-lock.json
+          npm.cmd ci --prefix cloud --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --exit-code -- package-lock.json cloud/package-lock.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: "Run complete Host verification"
         run: |
@@ -101,7 +105,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: "Verify tracked source is unchanged"
         run: |
-          git diff --exit-code -- package-lock.json
+          git diff --exit-code -- package-lock.json cloud/package-lock.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git diff --exit-code
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

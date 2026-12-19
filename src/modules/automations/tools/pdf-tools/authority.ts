@@ -4,11 +4,11 @@ import contractDocument from "./canonical-supplier-protocol-v1.json" with { type
 export const PDF_TOOLS_TOOL_ID = "core.pdf-tools";
 export const PDF_TOOLS_TOOL_VERSION = 1;
 export const PDF_TOOLS_PACKAGE_NAME = "pdf-tools-core";
-export const PDF_TOOLS_PACKAGE_VERSION = "1.0.0-rc5";
-export const PDF_TOOLS_ARTIFACT_SHA256 = "4d39776995930e449238272e01bc0e981d84a3ea93835bd40a7e280309dd3e36";
+export const PDF_TOOLS_PACKAGE_VERSION = "1.0.0-rc5.1";
+export const PDF_TOOLS_ARTIFACT_SHA256 = "ebcfc32149a49a39d8d570f9ae8a156eebeb8e458c8b0293ebbd18434ea22282";
 export const PDF_TOOLS_PROTOCOL_VERSION = 1;
-export const PDF_TOOLS_QPDF_VERSION = "12.4.0";
-export const PDF_TOOLS_SCHEMA_SHA256 = "863662f704b1001fb309741d5b2842a258ac62deba3135534feff4ce6acd38fc";
+export const PDF_TOOLS_QPDF_VERSION = "12.4.3";
+export const PDF_TOOLS_QPDF_SHA256 = "7426cec9dcbbe47d828205c0ef8d2c67596e8dd52cf6295125cf627f94c98766";
 export const PDF_TOOLS_CONTRACT_ID = "https://pdf-tools-core.supplier/protocol/v1/schema.json";
 
 export type PdfToolsOperation = "pdf.merge" | "pdf.split" | "pdf.extract" | "pdf.rotate" | "pdf.reorder";

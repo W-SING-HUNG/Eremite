@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "backend": "rest-append-only",
+  "repositoryFile": "/etc/eremite-cloud/backup/remote-repository",
+  "caFile": "/etc/eremite-cloud/backup/remote-ca.pem",
+  "passwordFile": "/etc/eremite-cloud/backup/restic-password",
+  "executable": "/opt/eremite-cloud/restic-0.19.1",
+  "executableSha256": "20d4142678d0d95ec11a4759def1b73fd9190abc9ca19e4b62d067c0b387e639",
+  "role": "transfer"
+}

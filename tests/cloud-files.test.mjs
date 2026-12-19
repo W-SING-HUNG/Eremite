@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import {randomUUID,randomBytes,createHash} from 'node:crypto';
+import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,existsSync,readdirSync,linkSync,utimesSync,rmSync,statfsSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {createIdentity} from '../cloud/identity/identity.mjs';
+import {createCoreServices} from '../cloud/modules/core.mjs';
+import {createCloudFiles,createCloudFileMaintenance,createCloudFileSnapshotReader,cloudFileLimits} from '../cloud/modules/files.mjs';
+const temporary=mkdtempSync(path.join(tmpdir(),'eremite-cloud-files-'));
+const dataDirectory=path.join(temporary,'cloud');mkdirSync(dataDirectory);
+const datasetId=randomUUID();Object.assign(process.env,{EREMITE_RUNTIME_TARGET:'cloud',EREMITE_DATA_DIR:dataDirectory,EREMITE_DATASET_ID:datasetId});
+const data=await import('../cloud/runtime/data.mjs');
+let runtime,checks=0,clock=Date.now(),failurePhase=null,success=false;
+const equal=(a,b,message)=>{assert.deepEqual(a,b,message);checks++;};
+const throws=(work,code)=>{assert.throws(work,error=>error.code===code);checks++;};
+const rejects=async(work,code)=>{await assert.rejects(work,error=>error.code===code);checks++;};
+const hash=value=>createHash('sha256').update(value).digest('hex');
+const body=value=>(async function*(){yield Buffer.from(value);})();
+const key=()=>randomUUID();
+try{
+ // A populated 0003 tree migrates with FK1 continuously, preserving associations.
+ const old=new DatabaseSync(path.join(temporary,'migration.sqlite'));
+ try{old.exec('PRAGMA foreign_keys=ON;PRAGMA trusted_schema=OFF');old.exec(readFileSync(new URL('../cloud/migrations/0002_identity.sql',import.meta.url),'utf8'));old.exec(readFileSync(new URL('../cloud/migrations/0003_workspace.sql',import.meta.url),'utf8'));
+  const workspace=randomUUID();old.prepare('INSERT INTO workspaces VALUES(?,?,?)').run(workspace,'old',clock);old.prepare("INSERT INTO content_items(workspace_id,id,kind,title,source_url,created_at,updated_at) VALUES(?,?,'link',?,'https://example.test/','old','old')").run(workspace,'old-content','old title');old.prepare("INSERT INTO actions(workspace_id,id,title,created_at,updated_at) VALUES(?,?,'old action','old','old')").run(workspace,'old-action');old.prepare("INSERT INTO tags(workspace_id,id,name,name_key,created_at,updated_at) VALUES(?,?,'old tag','old tag','old','old')").run(workspace,'old-tag');old.prepare('INSERT INTO action_content_items VALUES(?,?,?,?)').run(workspace,'old-action','old-content','old');old.prepare('INSERT INTO content_item_tags VALUES(?,?,?,?)').run(workspace,'old-content','old-tag','old');
+  old.exec('BEGIN IMMEDIATE');old.exec(readFileSync(new URL('../cloud/migrations/0004_files.sql',import.meta.url),'utf8'));old.exec('COMMIT');equal(old.prepare('PRAGMA foreign_keys').get().foreign_keys,1);equal(old.prepare('SELECT title FROM content_items').get().title,'old title');equal(old.prepare('SELECT COUNT(*) AS n FROM action_content_items').get().n,1);equal(old.prepare('SELECT COUNT(*) AS n FROM content_item_tags').get().n,1);equal(old.prepare('PRAGMA foreign_key_check').all(),[]);equal(old.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+ }finally{old.close();}
+ data.provisionCloudRoot();data.initializeCloudRoot();runtime=data.openCloudRuntime();const db=runtime.database;
+ const wrapped={...runtime,fileClock:()=>clock,fileFault(phase){if(phase===failurePhase){failurePhase=null;throw Object.assign(new Error('injected filesystem failure'),{code:'file_injected_failure'});}}};
+ const identity=createIdentity(db,{activeKeyId:'v1',keys:{v1:Buffer.alloc(32,11)}});const contexts=[];
+ for(let index=0;index<2;index++){
+  const userId=randomUUID(),workspaceId=randomUUID(),membershipId=randomUUID(),token=randomBytes(32).toString('base64url');
+  db.exec('BEGIN IMMEDIATE');try{db.prepare('INSERT INTO identity_private_spaces(user_id,workspace_id) VALUES(?,?)').run(userId,workspaceId);db.prepare("INSERT INTO accounts(id,login,password_record,status,mfa_cipher,created_at) VALUES(?,?,?,'active',?,?)").run(userId,'synthetic-'+index,'synthetic-no-kdf','synthetic-no-mfa',clock);db.prepare('INSERT INTO workspaces VALUES(?,?,?)').run(workspaceId,'Synthetic '+index,clock);db.prepare("INSERT INTO memberships VALUES(?,?,?,1,'owner')").run(membershipId,userId,workspaceId);db.prepare('INSERT INTO identity_account_access(user_id) VALUES(?)').run(userId);db.exec('COMMIT');}catch(error){if(db.isTransaction)db.exec('ROLLBACK');throw error;}
+  db.prepare('INSERT INTO identity_sessions(id,user_id,membership_id,token_digest,csrf_salt,key_version,created_at,last_seen,absolute_expires,verified_at) VALUES(?,?,?,?,?,?,?,?,?,?)').run(randomUUID(),userId,membershipId,hash(token),'synthetic-salt','v1',clock,clock,clock+604800000,clock);contexts.push(identity.resolveSession(token));
+ }
+ const [a,b]=contexts,ca=createCoreServices(db,a),cb=createCoreServices(db,b),fa=createCloudFiles(wrapped,a,{identity}),fb=createCloudFiles(wrapped,b,{identity}),maintenance=createCloudFileMaintenance(wrapped);
+ equal(maintenance.reconcile(),{abandoned:0,blocked:0,integrityErrors:0,unknownEntries:0});
+ equal(fa.quota().limitBytes,10737418240,'default quota stays10GiB');equal(cloudFileLimits.maximumBytes,536870912);
+ const pa=ca.transaction(unit=>ca.projects.create(unit,{name:'File Project A'})),pb=cb.transaction(unit=>cb.projects.create(unit,{name:'Private B'}));
+ const folder=ca.transaction(unit=>ca.folders.create(unit,{projectId:pa.id,name:'Nested'}));
+ let reads=0;const unopened={async *[Symbol.asyncIterator](){reads++;yield Buffer.from('should not read');}};
+ await rejects(()=>fa.upload({idempotencyKey:key(),fileName:'../bad.txt',byteSize:1},unopened),'file_name_invalid');equal(reads,0);
+ await rejects(()=>fa.upload({idempotencyKey:key(),fileName:'foreign.txt',projectId:pb.id,byteSize:1},unopened),'not_found');equal(reads,0);
+ const bytes=Buffer.from('first\r\nfile\r\n');const firstKey=key();const first=await fa.upload({idempotencyKey:firstKey,fileName:'notes.txt',title:'File notes',projectId:pa.id,folderId:folder.id,byteSize:bytes.length,expectedSha256:hash(bytes)},body(bytes));
+ equal(first.versionNumber,1);equal(first.sha256,hash(bytes));equal(ca.inbox.get({id:first.contentId}).kind,'file');equal(ca.inbox.get({id:first.contentId}).source_url,null);equal(fa.quota().usedBytes,bytes.length);equal(fa.quota().reservedBytes,0);
+ const replay=await fa.upload({idempotencyKey:firstKey,fileName:'notes.txt',title:'File notes',projectId:pa.id,folderId:folder.id,byteSize:bytes.length,expectedSha256:hash(bytes)},unopened);equal(replay.versionId,first.versionId);equal(replay.replayed,true);equal(reads,0);
+ await rejects(()=>fa.upload({idempotencyKey:firstKey,fileName:'changed.txt',byteSize:bytes.length},unopened),'file_idempotency_conflict');equal(reads,0);
+ throws(()=>fb.descriptor({contentId:first.contentId}),'not_found');await rejects(()=>fb.openRead({contentId:first.contentId}),'not_found');throws(()=>fb.history({contentId:first.contentId}),'not_found');throws(()=>fb.operationStatus({idempotencyKey:firstKey}),'not_found');
+ const opened=await fa.openRead({contentId:first.contentId});try{const actual=Buffer.alloc(bytes.length);await opened.handle.read(actual,0,actual.length,0);equal(actual,bytes);equal(Object.hasOwn(opened.descriptor,'storage_key'),false);}finally{await opened.release();}
+ const duplicate=await fa.upload({idempotencyKey:key(),fileName:'duplicate.txt',byteSize:bytes.length},body(bytes));equal(fa.quota().usedBytes,bytes.length);equal(db.prepare('SELECT COUNT(*) AS n FROM file_blobs WHERE workspace_id=?').get(a.workspaceId).n,1);
+ const foreignCopy=await fb.upload({idempotencyKey:key(),fileName:'same.txt',byteSize:bytes.length},body(bytes));equal(foreignCopy.sha256,first.sha256);const physical=workspace=>path.join(dataDirectory,'files','workspaces',workspace,'blobs',first.sha256);equal(existsSync(physical(a.workspaceId)),true);equal(existsSync(physical(b.workspaceId)),true);equal(db.prepare('SELECT COUNT(*) AS n FROM file_blobs WHERE storage_key=?').get(first.sha256).n,2);
+ const action=ca.transaction(unit=>ca.actions.create(unit,{title:'File action',priority:'normal',contentItemIds:[first.contentId]}));equal(action.contentItemIds,[first.contentId]);const tag=ca.transaction(unit=>ca.tags.create(unit,{name:'File tag'}));ca.transaction(unit=>ca.tags.assign(unit,{type:'content',objectId:first.contentId,tagId:tag.id}));equal(ca.tags.forObject({type:'content',objectId:first.contentId}).length,1);
+ const later=Buffer.from('second version\n');const second=await fa.replace({contentId:first.contentId,expectedVersionId:first.versionId,idempotencyKey:key(),fileName:'notes.txt',byteSize:later.length},body(later));equal(second.versionNumber,2);equal(fa.descriptor({contentId:first.contentId,versionId:first.versionId}).sha256,first.sha256);await rejects(()=>fa.replace({contentId:first.contentId,expectedVersionId:first.versionId,idempotencyKey:key(),fileName:'notes.txt',byteSize:1},body('x')),'revision_conflict');equal(fa.history({contentId:first.contentId}).total,2);
+ const text=await fa.readText({contentId:first.contentId,versionId:first.versionId});equal(text.text,'first\r\nfile\r\n');equal(text.newline,'crlf');const edited=await fa.saveText({contentId:first.contentId,expectedVersionId:second.versionId,idempotencyKey:key(),text:'edited\ntext\n'});equal(edited.versionNumber,3);equal((await fa.readText({contentId:first.contentId})).text,'edited\ntext\n');
+ const restored=await fa.restoreVersion({contentId:first.contentId,versionId:first.versionId,expectedVersionId:edited.versionId,idempotencyKey:key()});equal(restored.versionNumber,4);equal(restored.sourceVersionId,first.versionId);equal((await fa.readText({contentId:first.contentId})).text,'first\r\nfile\r\n');
+ const history=fa.history({contentId:first.contentId,limit:1});equal(history.total,4);assert.ok(history.nextCursor);checks++;throws(()=>fb.history({contentId:foreignCopy.contentId,limit:1,cursor:history.nextCursor}),'invalid_pagination');
+ assert.throws(()=>db.prepare('UPDATE file_versions SET file_name=? WHERE workspace_id=? AND id=?').run('mutated.txt',a.workspaceId,first.versionId),/file_version_immutable/);checks++;
+ await rejects(()=>fa.upload({idempotencyKey:key(),fileName:'sha.txt',byteSize:3,expectedSha256:'0'.repeat(64)},body('abc')),'file_sha_mismatch');equal(fa.quota().reservedBytes,0);
+ await rejects(()=>fa.upload({idempotencyKey:key(),fileName:'length.txt',byteSize:4},body('abc')),'file_length_mismatch');equal(fa.quota().reservedBytes,0);
+ const before=db.prepare('SELECT COUNT(*) AS n FROM content_items WHERE workspace_id=?').get(a.workspaceId).n;failurePhase='before_database_commit';await rejects(()=>fa.upload({idempotencyKey:key(),fileName:'failed.txt',byteSize:6},body('failed')),'file_injected_failure');equal(db.prepare('SELECT COUNT(*) AS n FROM content_items WHERE workspace_id=?').get(a.workspaceId).n,before);equal(fa.quota().reservedBytes,0);equal(fa.quota().orphanBytes,6);
+ // The failed final publication remains occupied, including while a backup hold blocks GC.
+ db.prepare("INSERT INTO cloud_backup_operations(id,dataset_id,owner_json,state,hold_active,reserved_bytes,volume_id,started_at_ms) VALUES(?,?,?,'holding',1,0,?,?)").run(randomUUID(),datasetId,JSON.stringify(runtime.owner),runtime.volumeId,clock);clock+=86400001;const held=await maintenance.gc();assert.ok(held.held>0);checks++;equal(fa.quota().orphanBytes,6);db.prepare("UPDATE cloud_backup_operations SET hold_active=0,state='abandoned',reserved_bytes=0").run();const cleaned=await maintenance.gc();assert.ok(cleaned.deletedOrphans>0);checks++;equal(fa.quota().orphanBytes,0);
+ const row=ca.inbox.get({id:first.contentId});const trashed=ca.transaction(unit=>ca.inbox.trash(unit,{id:row.id,expectedRevision:row.revision}));throws(()=>fa.descriptor({contentId:first.contentId}),'file_trashed');equal(fa.history({contentId:first.contentId}).total,4);equal(fa.permanentDelete({contentId:first.contentId,expectedRevision:trashed.revision}).deleted,true);equal(ca.inbox.get({id:first.contentId}),null);equal(ca.actions.get({id:action.id}).contentItemIds,[]);equal(fa.quota().usedBytes>0,true,'logical delete does not free protected historical storage early');
+ const retained=createCloudFileSnapshotReader(db,{datasetId}).retainedBlobs();equal(retained.length,2,'remaining duplicate and foreign file kept');equal(new Set(retained.map(row=>row.relative_path)).size,2);throws(()=>createCloudFileSnapshotReader(db,{datasetId:randomUUID()}),'file_snapshot_identity_invalid');
+ equal(db.prepare('PRAGMA foreign_key_check').all(),[]);equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+ success=true;console.log(JSON.stringify({event:'cloud_files_pass',checks,sqlite:process.versions.sqlite,realDatabase:'disk SQLite through Cloud factory',realFilesystem:true,accounts:2,workspaces:2,directoryDurability:process.platform==='win32'?'NOT VERIFIED':'fsync',realPowerLoss:'NOT VERIFIED'}));
+}finally{if(runtime)runtime.close();if(path.dirname(path.resolve(temporary))!==path.resolve(tmpdir())||!path.basename(temporary).startsWith('eremite-cloud-files-'))throw Error('unsafe test cleanup');if(success)rmSync(temporary,{recursive:true,force:true});else console.log(JSON.stringify({event:'cloud_files_failure_fixture_retained',directory:dataDirectory}));}

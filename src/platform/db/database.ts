@@ -18,8 +18,11 @@ import { DatabaseSync } from "node:sqlite";
 import { normalizeKey } from "@/platform/shared/normalization";
 import { uuidv7 } from "@/platform/shared/ids";
 
+import { assertLocalRuntime, localDataDirectory } from "../runtime/target.mjs";
+
+assertLocalRuntime();
 const root = process.cwd();
-export const dataDirectory = process.env.EREMITE_DATA_DIR ? path.resolve(process.env.EREMITE_DATA_DIR) : path.join(root, "data");
+export const dataDirectory = localDataDirectory();
 export const databasePath = path.join(dataDirectory, "app.sqlite");
 export const filesDirectory = path.join(dataDirectory, "files");
 export const backupsDirectory = path.join(dataDirectory, "backups");
@@ -36,6 +39,7 @@ function checksum(source: string) {
 }
 
 function initializeDatabase(): DatabaseSync {
+  assertLocalRuntime(dataDirectory);
   if (database) return database;
   const databaseExisted = existsSync(databasePath);
   for (const directory of [dataDirectory, filesDirectory, backupsDirectory]) {

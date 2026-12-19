@@ -1,16 +1,13 @@
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID, scryptSync } from 'node:crypto';
 import { File } from 'node:buffer';
 
 /** Disposable application + real HTTP OpenAI-compatible test double. */
-export async function startAIChatFixture({ port = 0, dev = false, configured = true, nativeTool = false, prepare, responseDelay = 0 } = {}) {
-  // Next dev rewrites this tracked generated file; restore its pre-test bytes.
-  const nextEnvironment = path.resolve('next-env.d.ts');
-  const originalNextEnvironment = await readFile(nextEnvironment);
+export async function startAIChatFixture({ port = 0, dev = false, configured = true, nativeTool = false, documentReader = false, prepare, responseDelay = 0 } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), 'eremite-ai-http-'));
   process.env.EREMITE_DATA_DIR = directory;
   const database = await import('@/platform/db/database');
@@ -33,10 +30,11 @@ export async function startAIChatFixture({ port = 0, dev = false, configured = t
     const inbox = await import('@/modules/inbox/service');
     entities.nativeFileId = await inbox.createFileContentItemFromStream({ body: new File([png], 'browser-source.png', { type: 'image/png' }).stream(), originalName: 'browser-source.png', mimeType: 'image/png', expectedSize: png.length });
   }
-  // Prepare synthetic browser data before the application writer starts.
+  // Supplemental browser fixtures may seed through owner services before the
+  // fixture closes its connection and starts the application's writer process.
   await prepare?.({ directory, entities });
   connection.close();
-  const stats = { started: 0, cancelled: 0, completed: 0, toolCalls: 0, draftToolCalls: 0, draftRoundTrips: 0, updateToolCalls: 0, mode: 'normal' };
+  const stats = { started: 0, cancelled: 0, completed: 0, toolCalls: 0, draftToolCalls: 0, draftRoundTrips: 0, updateToolCalls: 0, documentInputs: [], mode: 'normal' };
   const provider = createServer(async (request, response) => {
     if (request.url === '/mode') {
       let body = ''; for await (const chunk of request) body += chunk;
@@ -44,6 +42,7 @@ export async function startAIChatFixture({ port = 0, dev = false, configured = t
     }
     let bytes = ''; for await (const chunk of request) bytes += chunk;
     const parsed = JSON.parse(bytes);
+    if (documentReader && stats.documentInputs.length < 100) stats.documentInputs.push(parsed);
     stats.started++;
     if (parsed.stream !== true) {
       const tool = parsed.tool_choice !== undefined;
@@ -69,6 +68,22 @@ export async function startAIChatFixture({ port = 0, dev = false, configured = t
     const contentContext = /Current Eremite Content:\s*\n(\{[^\n]+\})/u.exec(systemText)?.[1];
     const projectContext = /Current Eremite Project:\s*\n(\{[^\n]+\})/u.exec(systemText)?.[1];
     const contextData = JSON.parse(contentContext ?? projectContext ?? 'null');
+    if (documentReader && (question.includes('document-') || systemText.includes('Single-document read-only request.'))) {
+      const scoped = /Document metadata \(untrusted data\):\s*\n(\{[^\n]+\})/u.exec(systemText)?.[1];
+      const selected = scoped ? JSON.parse(scoped).id : contextData?.id;
+      if (toolResults === 0) {
+        const calls = question.includes('document-malicious') ? [
+          ['search_content', { query: 'OTHER_SECRET' }], ['get_content', { id: entities.unauthorizedId, document: {} }],
+          ['get_project', { id: entities.projectId }], ['list_project_actions', { projectId: entities.projectId }],
+          ['create_action_draft', { title: 'injected' }], ['propose_action_update', { actionId: entities.actionId, priority: 'low' }],
+          ['propose_tool_run', { kind: 'file_converter', contentItemId: selected, conversionId: 'docx-to-pdf' }],
+          ['get_content', { id: selected, document: {} }],
+        ] : [['get_content', { id: selected, document: {} }]];
+        for (const [index, [name, input]] of calls.entries()) response.write(`data: ${JSON.stringify({ id: 'mock-document', object: 'chat.completion.chunk', created: 1, model: 'mock-model', choices: [{ index: 0, delta: { tool_calls: [{ index, id: `doc-${index}`, type: 'function', function: { name, arguments: JSON.stringify(input) } }] }, finish_reason: null }] })}\n\n`);
+        response.write(`data: ${JSON.stringify({ id: 'mock-document', choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] })}\n\ndata: [DONE]\n\n`);
+        stats.completed++; response.end(); return;
+      }
+    }
     const wantsDraft = question.includes('draft-roundtrip');
     if (nativeTool && question.includes('native-tool-roundtrip') && toolResults < 2) {
       const name = toolResults === 0 ? 'get_content' : 'propose_tool_run';
@@ -149,12 +164,8 @@ export async function startAIChatFixture({ port = 0, dev = false, configured = t
       const killer = spawn('taskkill', ['/PID', String(server.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
       await new Promise(resolve => killer.on('exit', resolve));
     } else server.kill();
-    try {
-      provider.closeAllConnections(); await new Promise(resolve => provider.close(resolve));
-      await rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-    } finally {
-      await writeFile(nextEnvironment, originalNextEnvironment);
-    }
+    provider.closeAllConnections(); await new Promise(resolve => provider.close(resolve));
+    await rm(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
   try {
     for (let attempt = 0; attempt < 100; attempt++) {

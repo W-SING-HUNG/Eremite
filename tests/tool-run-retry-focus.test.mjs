@@ -1,3 +1,4 @@
+import './require-isolated-playwright.mjs';
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -112,7 +113,7 @@ try {
     assert.equal(await first.evaluate(element => document.activeElement === element), true);
     await page.keyboard.press("Escape"); await dialog.waitFor({ state: "hidden" }); await focusedTrigger();
 
-    // Hidden browser views may suspend frames; return focus must not depend on a future frame.
+    // Restore focus synchronously when the view is hidden.
     await trigger.click(); await dialogReady(); await page.keyboard.press("Tab");
     await page.evaluate(() => {
       const nativeFrame = window.requestAnimationFrame.bind(window);

@@ -1,0 +1,11 @@
+[Unit]
+Description=Aggregate bounded Eremite Cloud maintenance
+
+[Slice]
+MemoryAccounting=true
+MemoryHigh=640M
+MemoryMax=768M
+MemorySwapMax=0
+CPUQuota=100%
+TasksAccounting=true
+TasksMax=96

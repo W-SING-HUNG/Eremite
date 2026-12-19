@@ -1,0 +1,51 @@
+{
+	admin off
+	persist_config off
+	grace_period 35s
+	servers {
+		protocols h1 h2
+		max_header_size 16KB
+		timeouts {
+			read_header 10s
+			read_body 31m
+			write 31m
+			idle 2m
+		}
+	}
+}
+
+# This is the sole, directly connected public proxy. Do not add trusted_proxies
+# or a CDN without a separately reviewed source-IP contract.
+{$EREMITE_PUBLIC_HOST} {
+ header {
+  Strict-Transport-Security "max-age=31536000"
+  X-Content-Type-Options nosniff
+  Referrer-Policy no-referrer
+  -Server
+ }
+	# Delete untrusted incoming fields before the proxy sets its own values.
+	request_header -Forwarded
+	request_header -X-Forwarded-*
+	request_header -X-Real-IP
+	request_header -True-Client-IP
+	request_header -Cf-Connecting-Ip
+	request_header -X-Eremite-Proxy-Token
+	request_body {
+		max_size 512MiB
+	}
+	reverse_proxy 127.0.0.1:3000 {
+		header_up Host {$EREMITE_PUBLIC_HOST}
+		header_up X-Forwarded-Host {$EREMITE_PUBLIC_HOST}
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Port 443
+		header_up X-Forwarded-For {http.request.remote.host}
+		header_up X-Eremite-Proxy-Token {$EREMITE_PROXY_TOKEN}
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 15s
+			read_timeout 31m
+			write_timeout 31m
+			max_conns_per_host 32
+		}
+	}
+}

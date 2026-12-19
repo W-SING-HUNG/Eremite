@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { ChevronDown, File as FileIcon, Link as LinkIcon } from "lucide-react";
-import { createActionAction } from "@/app/actions";
+import { createActionAction as localCreate } from "@/app/actions";
+import { useActionUi } from "@/app/_components/action/action-ui-context";
 import { Dialog } from "@/app/_components/ui/dialog";
 import { MutationForm } from "@/app/_components/ui/mutation-form";
 import { ContentRelationPicker } from "@/app/_components/action/content-relation-picker";
@@ -24,6 +25,7 @@ export function ActionCreateDialog({ open, onClose, onCreated, projects, availab
   contextProjectId?: string | null;
   sourceContent?: ContentPickerItem | null;
 }) {
+  const createActionAction = useActionUi()?.commands.create ?? localCreate;
   const inheritedProjectId = contextProjectId ?? sourceContent?.project_id ?? "";
   const [projectId, setProjectId] = useState(inheritedProjectId);
   const [priority, setPriority] = useState<ActionPriority>("normal");
@@ -51,7 +53,7 @@ export function ActionCreateDialog({ open, onClose, onCreated, projects, availab
     className="action-create-dialog"
   >
     <MutationForm key={`${inheritedProjectId}:${sourceContent?.id ?? "none"}:${open ? "open" : "closed"}`} action={createActionAction} className="action-quick-create" onSuccess={({ objectId }, form) => { form.reset(); onCreated(objectId); }}>
-      {({ pending }) => <>
+      {({ pending, waiting }) => <>
         <label className="action-title-field"><span className="sr-only">行动标题</span><input data-dialog-initial-focus name="title" placeholder="要推进什么？" required disabled={pending} autoComplete="off" onKeyDown={(event) => { if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} /></label>
         <div className="action-metadata-bar" aria-label="行动信息">
           {contextProjectId || sourceContent ? <><input type="hidden" name="projectId" value={inheritedProjectId} /><span className="metadata-chip static">{inheritedProjectName}</span></> : <ProjectPicker projects={projects} name="projectId" value={projectId} onValueChange={setProjectId} disabled={pending} />}
@@ -65,7 +67,7 @@ export function ActionCreateDialog({ open, onClose, onCreated, projects, availab
           <ContentRelationPicker selected={relations} onChange={setRelations} projects={projects} lockedIds={sourceContent ? [sourceContent.id] : []} disabled={pending} />
         </div>}
         {!showMore && relations.map((item) => <input type="hidden" name="contentItemIds" value={item.id} key={item.id} />)}
-        <div className="dialog-actions action-create-actions"><button className="quiet-button" type="button" onClick={onClose} disabled={pending}>取消</button><button className="primary-button" disabled={pending}>{pending ? "正在创建…" : "创建行动"}</button></div>
+        <div className="dialog-actions action-create-actions"><button className="quiet-button" type="button" onClick={onClose} disabled={pending && !waiting}>取消</button><button className="primary-button" disabled={pending}>{waiting ? "待同步" : pending ? "正在创建…" : "创建行动"}</button></div>
       </>}
     </MutationForm>
   </Dialog>;

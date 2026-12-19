@@ -25,7 +25,7 @@ try {
   assert.match(workspaceShellSource, /运行：\$\{tool\.name\}/);
   assert.doesNotMatch(searchServiceSource, /toolCatalog|searchToolCommands/, "full data Search must not return capability definitions");
 
-  const projectId = projects.createProject({ name: "自动化验收" });
+  const projectId = projects.createProject({ name: "示例专案" });
   const sourceA = inbox.createLinkContentItem({ title: "资料 A", url: "https://example.com/a", projectId });
   const operationId = "11111111-1111-7111-8111-111111111111";
   const first = automations.executeTool({ operationId, toolId: CONTENT_TO_ACTION_DRAFTS_TOOL_ID, rawInput: { contentItemIds: [sourceA] }, projectId });

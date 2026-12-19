@@ -1,3 +1,1 @@
-export function normalizeKey(value: string) {
-  return value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("und");
-}
+export { normalizeKey } from './normalization-rules.mjs';

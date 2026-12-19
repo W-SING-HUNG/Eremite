@@ -1,0 +1,52 @@
+const publicPost = (path, fields, extra = {}) => ({ method: 'POST', path, fields, kind: 'p2', identity: false, csrf: false, ...extra });
+const adminGet = (path, query = []) => ({ method: 'GET', path, query, fields: [], kind: 'p2', identity: true, csrf: false, admin: true });
+const adminPost = (path, fields) => publicPost(path, fields, { identity: true, csrf: true, admin: true, recent: true });
+const accountGet = (path, query = []) => ({ method: 'GET', path, query, fields: [], kind: 'p2', identity: true, csrf: false });
+const accountPost = (path, fields, extra = {}) => publicPost(path, fields, { identity: true, csrf: true, ...extra });
+export const p2Entries = Object.freeze([
+  publicPost('/api/access/applications', ['email', 'name', 'purpose', 'locale', 'policyVersion'], { intake: true }),
+  publicPost('/api/access/applications/verify', ['emailToken']),
+  publicPost('/api/auth/invitations/inspect', ['invitationToken']),
+  publicPost('/api/auth/register', ['invitationToken', 'password', 'locale']),
+  publicPost('/api/auth/registration/request', ['email', 'locale'], { registration: true }),
+  publicPost('/api/auth/registration/complete', ['email', 'code', 'password', 'locale', 'startSession'], { registration: true }),
+  publicPost('/api/auth/registration/resume/request', ['email', 'locale'], { lifecycle: true }),
+  publicPost('/api/auth/registration/resume', ['resumeToken', 'password'], { lifecycle: true }),
+  publicPost('/api/auth/recovery/request', ['email', 'locale'], { lifecycle: true }),
+  publicPost('/api/auth/recovery/method', ['emailToken'], { lifecycle: true }),
+  publicPost('/api/auth/challenge/resend', ['challengeToken'], { closedAccount: true }),
+  publicPost('/api/auth/reactivate/request', ['login'], { closedAccount: true }),
+  publicPost('/api/auth/recovery/prove', ['emailToken', 'totp', 'recoveryCode'], { lifecycle: true }),
+  publicPost('/api/auth/recovery/complete', ['resetToken', 'newPassword'], { lifecycle: true }),
+  accountGet('/api/account/preferences'),
+  accountPost('/api/account/preferences', ['locale', 'displayName', 'organizingPreference', 'expectedRevision']),
+  accountGet('/api/account/onboarding'),
+  accountPost('/api/account/onboarding', ['step', 'skip', 'complete', 'workspaceName', 'expectedRevision']),
+  accountGet('/api/account/sessions'),
+  accountPost('/api/account/sessions/revoke', ['sessionId'], { recent: true }),
+  accountGet('/api/account/security'),
+  accountPost('/api/account/device-access', ['currentPassword']),
+  accountPost('/api/account/verification/request', ['action']),
+  accountPost('/api/account/authenticator/setup', ['currentPassword', 'emailCode']),
+  accountPost('/api/account/authenticator/enable', ['enrollmentToken', 'totp', 'recoveryAcknowledged']),
+  accountPost('/api/account/reauthenticate', ['currentPassword', 'totp', 'emailCode']),
+  accountPost('/api/account/password/change', ['currentPassword', 'totp', 'emailCode', 'newPassword']),
+  accountPost('/api/account/email/request', ['currentPassword', 'totp', 'emailCode', 'email']),
+  accountPost('/api/account/email/confirm', ['email', 'code']),
+  accountPost('/api/account/close', ['currentPassword', 'totp', 'emailCode', 'confirmClosure']),
+  publicPost('/api/auth/reactivate', ['login', 'currentPassword', 'totp', 'emailCode'], { closedAccount: true }),
+  adminGet('/api/admin/applications', ['status', 'cursor', 'limit']),
+  adminPost('/api/admin/applications/decide', ['applicationId', 'expectedRevision', 'decision', 'reason']),
+  adminPost('/api/admin/invitations/create', ['email', 'locale', 'reason']),
+  adminGet('/api/admin/invitations', ['cursor', 'limit']),
+  adminPost('/api/admin/invitations/change', ['invitationId', 'expectedRevision', 'action', 'reason']),
+  adminGet('/api/admin/accounts', ['cursor', 'limit']),
+  adminPost('/api/admin/accounts/access', ['userId', 'expectedRevision', 'action', 'reason']),
+  adminPost('/api/admin/mail/retry', ['messageId']),
+]);
+export const p2WebEntries = Object.freeze([
+  ['/apply', 'apply'], ['/register', 'register'], ['/admin', 'admin'],
+  ['/resume', 'resume'], ['/recover', 'recover'], ['/reactivate', 'reactivate'], ['/account', 'account'], ['/onboarding', 'onboarding'],
+  ['/assets/authenticator-qr.js', 'authenticator-qr'],
+  ['/assets/access.js', 'access-script'], ['/assets/access.css', 'access-style'],
+].flatMap(([path, asset]) => ['GET', 'HEAD'].map(method => ({ method, path, asset, fields: [], kind: 'p2-web', identity: false, csrf: false }))));

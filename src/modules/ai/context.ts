@@ -26,6 +26,9 @@ export type AIResolvedChatContext = Readonly<{ target: AIContextTarget; prompt: 
 export interface AIChatHost {
   resolveContext(target: AIContextTarget, options?: AIContextBuildOptions): Promise<AIResolvedChatContext>;
   readonly tools: readonly import('./tools').AIChatToolAdapter[];
+  readonly documentReadOnly?: boolean;
+  /** Called only for a bounded document Tool result actually included in model input. */
+  onDocumentInput?(receiptId: string, serializedResult: string): void;
 }
 
 export type AIContextBuildOptions = Readonly<{

@@ -46,7 +46,7 @@ assert.match(shell, /setControls\(null\); setRuntimeFailure\(null\); setRetryKey
 assert.doesNotMatch(shell, /onControlsChange:\s*\([^)]*\)\s*=>/);
 assert.match(quickViewer, /setDescriptor\(null\); setFailed\(false\)/);
 const inboxWorkspace = await readFile(path.join(process.cwd(), "src", "app", "_components", "inbox-workspace.tsx"), "utf8");
-assert.match(inboxWorkspace, /<QuickViewer key=\{previewId\} contentId=\{previewId\}/);
+assert.match(inboxWorkspace, /<QuickViewer key=\{ui \? "workspace-preview" : previewId\} contentId=\{previewId\}/, "the shared modal keeps its focus scope across files while the Local renderer resets per file");
 assert.match(pdf, /resetViewLabel: "适合宽度"/);
 assert.match(pdf, /pageCount, previousPage, nextPage, setPage/);
 assert.match(image, /resetViewLabel: "适合窗口"/);
@@ -81,3 +81,4 @@ assert.match(markdown, /onControlsChange\(content === null \? null : controls\)/
 assert.equal([shell, pdf, image, docx, text, markdown, archive].join("\n").match(/className="viewer-controls"/g)?.length, 1);
 
 console.log("Viewer controls test passed: keyed sessions prevent control races across loading, retry, mode and file changes.");
+

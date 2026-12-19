@@ -10,7 +10,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
-const releaseCommit = "274218c2680d36e6f2ca4abf2e6e60deff846ff7";
+const releaseCommit = "2e616c3d5cb7b6ccf0022f39904ca7c2dd82d2e9";
 const oldMigrations = [
   "0001_initial.sql", "0002_file_lifecycle.sql", "0003_projects_tags_trash.sql",
   "0004_metadata_search.sql", "0005_compatibility_pagination.sql", "0006_automation_tool_registry.sql",
@@ -41,7 +41,7 @@ if (process.argv[2] === "--create-source") {
     const evidence = await validateReleaseSource(dataDirectory);
     await run(process.platform === "win32" ? "npm.cmd run test:data-copy-upgrade" : "npm", process.platform === "win32" ? [] : ["run", "test:data-copy-upgrade"], {
       cwd: process.cwd(),
-      env: { ...safeEnvironment(), EREMITE_RELEASE_SOURCE_DATA_DIR: dataDirectory },
+      env: { ...safeEnvironment(), EREMITE_RELEASE_SOURCE_DATA_DIR: dataDirectory, EREMITE_COPY_SOURCE_RELEASE: "1.6.1" },
       shell: process.platform === "win32",
     });
     console.log(`Populated v1.6.1 release fixture passed: ${JSON.stringify(evidence)}.`);

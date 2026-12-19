@@ -1,3 +1,6 @@
+import { assertLocalRuntime } from "../src/platform/runtime/target.mjs";
+
+assertLocalRuntime();
 const inbox = await import("@/modules/inbox/service");
 const gc = await import("@/platform/files/gc");
 const database = await import("@/platform/db/database");

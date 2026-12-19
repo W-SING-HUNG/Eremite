@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isLocalRequest } from "@/platform/http/local-request";
 import { FileLifecycleError, FileVersionConflictError, replaceFileContentItemFromStream } from "@/modules/inbox/service";
 import { maximumFileUploadBytes } from "@/modules/inbox/upload-contract";
 import { isAuthorized } from "@/platform/auth/service";
@@ -8,8 +9,8 @@ import { DataWriterLeaseError } from "@/platform/files/writer-lease";
 export const runtime = "nodejs";
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!isLocalRequest(request.headers, true)) return NextResponse.json({ code: "invalid_origin" }, { status: 403 });
   if (!(await isAuthorized())) return NextResponse.json({ code: "unauthorized" }, { status: 401 });
-  if (!isSameOrigin(request)) return NextResponse.json({ code: "invalid_origin" }, { status: 403 });
   const { id } = await params;
   const originalName = decodeHeader(request.headers.get("x-eremite-file-name"));
   const expectedVersionId = request.headers.get("if-match")?.replace(/^W\//, "").replace(/^"|"$/g, "") ?? "";
@@ -40,17 +41,6 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     if (error instanceof DataWriterLeaseError) return NextResponse.json({ code: "writer_busy" }, { status: 503 });
     return NextResponse.json({ code: "database_failed" }, { status: 500 });
   }
-}
-
-function isSameOrigin(request: Request) {
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  if (!origin || !host) return false;
-  try {
-    const source = new URL(origin);
-    const protocol = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
-    return source.host === host && source.protocol === `${protocol}:`;
-  } catch { return false; }
 }
 
 function decodeHeader(value: string | null) {

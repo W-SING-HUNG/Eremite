@@ -1,7 +1,7 @@
 import "server-only";
 
 import { readEffectiveAIConfig, getAISettings } from "@/modules/ai/provider-settings.server";
-import { beginAIRun, checkpointAIMessage, finishAIRun, getAIThread, getAIRunIdentity } from '@/modules/ai/chat-store';
+import { beginAIRun, checkpointAIMessage, finishAIRun, getAIProviderHistory, getAIRunIdentity } from '@/modules/ai/chat-store';
 import type { AIContextBuildOptions, AIChatHost } from '@/modules/ai/context';
 import type { AIProviderStatus, AIContextTarget } from '@/modules/ai/chat-contracts';
 import { createOpenAICompatibleAIProvider } from "@/modules/ai/provider";
@@ -36,11 +36,14 @@ export async function runAIChat(input: { threadId: string; expectedRevision: num
   const config = readEffectiveAIConfig();
   const runtime = createAIRuntime(createOpenAICompatibleAIProvider(config));
   const resolvedContext = await host.resolveContext(input.context, { abortSignal: input.abortSignal });
-  const identity = beginAIRun({ ...input, model: config.model, deadlineAt: new Date(Date.now() + 100_000).toISOString() });
+  // Decide both messages' policy from the trusted Host, in the same transaction
+  // that publishes the run. It cannot depend on eventual output or completion.
+  const identity = beginAIRun({ ...input, model: config.model, deadlineAt: new Date(Date.now() + 100_000).toISOString(), providerReplayPolicy: host.documentReadOnly ? 'local_only' : 'allow' });
   const controller = new AbortController();
   activeRuns.set(identity.runId, controller);
   const abortSignal = AbortSignal.any([input.abortSignal, controller.signal]);
-  const recent = getAIThread(input.threadId).messages.filter(message => message.content && (message.role === 'user' || message.status === 'completed')).slice(-30);
+  // A single-document grant cannot expose prior answers about other documents.
+  const recent = host.documentReadOnly ? [{ role: 'user' as const, content: input.text }] : getAIProviderHistory(input.threadId);
   let budget = 48_000;
   const messages = recent.reverse().map(message => {
     const content = message.content.slice(0, Math.max(0, budget)); budget -= content.length;
@@ -48,7 +51,7 @@ export async function runAIChat(input: { threadId: string; expectedRevision: num
   }).filter(message => message.content).reverse();
   try {
     const response = runtime.streamChat({
-      messageId: identity.assistantId, runId: identity.runId, threadId: identity.threadId, messages, context: resolvedContext, tools: host.tools, abortSignal,
+      messageId: identity.assistantId, runId: identity.runId, threadId: identity.threadId, messages, context: resolvedContext, tools: host.tools, abortSignal, documentReadOnly: host.documentReadOnly, onDocumentInput: host.onDocumentInput,
       onCheckpoint: content => checkpointAIMessage(identity.runId, content),
       onComplete(result) {
         try {

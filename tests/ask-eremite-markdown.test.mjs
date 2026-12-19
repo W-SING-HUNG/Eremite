@@ -46,7 +46,9 @@ assert.match(styles, /\.ask-eremite-panel, \.ask-eremite-panel \* \{ min-width: 
 assert.match(panel, /<AskMessageContent role=\{message\.role\}/u);
 assert.match(panel, /streamed\.text \|\| statusText/u);
 assert.match(panel, /message\.content \|\| \(message\.status === 'running'/u);
-assert.match(panel, /message\.sources\.map/u);
+assert.match(panel, /askSourceGroups\(message\.sources\)/u);
+assert.match(panel, /groups\.map/u);
+assert.match(panel, /group\.entries\.filter\(entry => entry\.document\)\.map/u);
 assert.match(panel, /message\.actionDrafts\.map/u);
 assert.match(panel, /message\.actionUpdates\.map/u);
 console.log('Ask Eremite Markdown gate passed: GFM table and 375px CSS containment contract, safe HTML and links, plain user text, partial streaming/Stop, and separate Host cards.');

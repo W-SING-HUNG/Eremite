@@ -10,8 +10,9 @@ import { Select } from "@/app/_components/ui/select";
 import { ControlField } from "@/app/_components/ui/field";
 import { Popover } from "@/app/_components/ui/popover";
 
-export function SearchScopeForm({ projects, folders, tags, initial }: {
+export function SearchScopeForm({ projects, folders, tags, initial, onSearch }: {
   projects: Project[]; folders: FolderDestination[]; tags: Tag[];
+  onSearch?(fields: FormData): void;
   initial: { query: string; scope: SearchScope; projectId?: string; folderId?: string; tagId?: string };
 }) {
   const [scope, setScope] = useState(initial.scope);
@@ -27,8 +28,8 @@ export function SearchScopeForm({ projects, folders, tags, initial }: {
   const filterCount = Number(scope !== "global") + Number(Boolean(tagId));
   const resetScope = () => { setScope("global"); setProjectId(projects[0]?.id ?? ""); setFolderId(""); };
 
-  return <form className="search-page-form" method="get">
-    <label className="search-query"><span className="sr-only">搜索关键词</span><Search size={18} /><input name="q" defaultValue={initial.query} maxLength={500} placeholder="搜索资料、行动、运行记录、专案或文件夹" autoFocus /></label>
+  return <form className="search-page-form" method="get" onSubmit={onSearch ? event => { event.preventDefault(); onSearch(new FormData(event.currentTarget)); } : undefined}>
+    <label className="search-query"><span className="sr-only">搜索关键词</span><Search size={18} /><input name="q" defaultValue={initial.query} maxLength={500} placeholder="输入关键词" autoFocus /></label>
     <input type="hidden" name="scope" value={scope} />
     {scope !== "global" && <input type="hidden" name="projectId" value={projectId} />}
     {scope === "folder" && <input type="hidden" name="folderId" value={folderId} />}

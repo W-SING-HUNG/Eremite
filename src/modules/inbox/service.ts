@@ -1,4 +1,5 @@
 import { readFile, stat, unlink } from "node:fs/promises";
+export { describeDocumentForAI, readDocumentBytesForAI, type DocumentSourceIdentity, type DocumentSourceDescriptor } from '@/modules/inbox/document-reading';
 import path from "node:path";
 import { all, assertUnitOfWork, filesDirectory, one, run, transaction, withUnitOfWork, type UnitOfWork } from "@/platform/db/database";
 import { discardStagedUpload, managedFilePath, promoteStagedUpload, stageUploadedFile, stageUploadedStream, type StagedUpload, type StoredFile } from "@/platform/files/service";
@@ -12,6 +13,7 @@ import { isFolderAvailable } from "@/modules/projects/folders";
 import { effectiveFolderVisibilitySql, folderAncestorVisibilitySql } from "@/modules/projects/folder-visibility";
 import { decodeCursor, encodeCursor, pageLimit } from "@/platform/shared/pagination";
 import { normalizeKey } from "@/platform/shared/normalization";
+import { normalizeLinkInput, validateContentMetadata, isAllowedMetadataStatusTransition } from './rules.mjs';
 
 const contentFolderVisibility = effectiveFolderVisibilitySql("ci.folder_id");
 const selectedContentFolderVisibility = folderAncestorVisibilitySql("selected_content", "folder_id");
@@ -591,21 +593,8 @@ export async function saveEditedText(input: {
 
 async function commitStagedNewFile(operationId: string, staged: StagedUpload, title?: string, projectId?: string | null, folderId?: string | null, beforeCommit?: (uow: UnitOfWork) => void) {
   const promoted = await promoteStagedUpload(staged);
-  try {
-    run("UPDATE file_write_operations SET state = 'published', staged_path = NULL, updated_at = ? WHERE id = ?", now(), operationId);
-    return insertNewLogicalFile(operationId, promoted.stored, title, projectId, folderId, beforeCommit);
-  } catch (error) {
-    // The caller still holds the writer lease. Never unlink a pre-existing or referenced blob.
-    if (promoted.created) {
-      try {
-        const referenced = one("SELECT 1 FROM file_blobs WHERE sha256 = ? OR storage_key = ? LIMIT 1", promoted.stored.sha256, promoted.stored.storageKey);
-        if (!referenced) await unlink(managedFilePath(promoted.stored.storageKey));
-      } catch {
-        // Uncertain references or failed cleanup preserve bytes and the original error; maintenance can retry.
-      }
-    }
-    throw error;
-  }
+  run("UPDATE file_write_operations SET state = 'published', staged_path = NULL, updated_at = ? WHERE id = ?", now(), operationId);
+  return insertNewLogicalFile(operationId, promoted.stored, title, projectId, folderId, beforeCommit);
 }
 
 function insertNewLogicalFile(operationId: string, stored: StoredFile, title?: string, projectId?: string | null, folderId?: string | null, beforeCommit?: (uow: UnitOfWork) => void) {
@@ -651,22 +640,21 @@ function insertNewLogicalFile(operationId: string, stored: StoredFile, title?: s
 }
 
 export function createLinkContentItem(input: { title: string; url: string; projectId?: string | null; folderId?: string | null }) {
-  const url = new URL(input.url).toString();
+  const { title, url } = normalizeLinkInput(input);
   const timestamp = now();
   const id = uuidv7();
   transaction(() => {
     const location = validateLocation(input.projectId, input.folderId);
     run(
       "INSERT INTO content_items (id, kind, title, source_url, status, project_id, folder_id, created_at, updated_at) VALUES (?, 'link', ?, ?, 'inbox', ?, ?, ?, ?)",
-      id, input.title.trim() || url, url, location.projectId, location.folderId, timestamp, timestamp,
+      id, title, url, location.projectId, location.folderId, timestamp, timestamp,
     );
   });
   return id;
 }
 
 export function updateContentItem(input: { id: string; title: string; status: InboxStatus; expectedRevision: number }) {
-  const title = input.title.normalize("NFKC").trim().replace(/\s+/gu, " ");
-  if (!title || title.length > 500 || !["inbox", "processed", "archived"].includes(input.status)) throw new FileLifecycleError("invalid_metadata");
+  const title = validateContentMetadata(input, (code) => { throw new FileLifecycleError(code); });
   const current = getContentItemSummary(input.id);
   if (!current || current.trashed_at || current.revision !== input.expectedRevision) throw new FileLifecycleError("revision_conflict");
   if (!isAllowedMetadataStatusTransition(current.status, input.status)) throw new FileLifecycleError("invalid_status_transition");
@@ -675,11 +663,6 @@ export function updateContentItem(input: { id: string; title: string; status: In
     title, input.status, now(), input.id, input.expectedRevision,
   );
   if (Number(result.changes) !== 1) throw new FileLifecycleError("revision_conflict");
-}
-
-function isAllowedMetadataStatusTransition(current: InboxStatus, next: InboxStatus) {
-  if (current === "inbox") return next === "inbox";
-  return next === "processed" || next === "archived";
 }
 
 /** Compatibility projection for v1.1 callers; Tags remains the source of truth in v1.2. */

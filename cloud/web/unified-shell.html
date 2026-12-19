@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN" data-eremite-appearance="quiet-archive" data-eremite-release="__UNIFIED_SHELL_RELEASE__" data-eremite-workspace="true">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>资料库 · Eremite</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/release/__UNIFIED_SHELL_RELEASE__/icon.svg">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/release/__UNIFIED_SHELL_RELEASE__/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest?v=__UNIFIED_SHELL_RELEASE__">
+  <link rel="stylesheet" href="/assets/release/__UNIFIED_SHELL_RELEASE__/unified-style.css">
+  <link rel="preload" href="/assets/release/__UNIFIED_SHELL_RELEASE__/brand-mark.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/release/__UNIFIED_SHELL_RELEASE__/brand.css">
+  <link rel="stylesheet" href="/assets/release/__UNIFIED_SHELL_RELEASE__/identity.css">
+  <script src="/assets/release/__UNIFIED_SHELL_RELEASE__/product-sky.js"></script>
+  <script src="/assets/release/__UNIFIED_SHELL_RELEASE__/device-access.js" defer></script>
+  <script src="/assets/release/__UNIFIED_SHELL_RELEASE__/unified-react.js" defer></script>
+  <script src="/assets/release/__UNIFIED_SHELL_RELEASE__/unified-react-dom.js" defer></script>
+  <script src="/assets/release/__UNIFIED_SHELL_RELEASE__/pwa.js" defer></script>
+  <script type="module" src="/assets/release/__UNIFIED_SHELL_RELEASE__/unified-app.mjs"></script>
+</head>
+<body>
+  <aside id="pwa-workspace-update" class="unified-notice" hidden>
+    <p id="pwa-status" role="status"></p>
+    <button id="update-app" class="quiet-button" type="button" hidden>启用离线更新</button>
+  </aside>
+  <div id="workspace-launch" role="status" aria-live="polite">
+    <div class="launch-symbol" aria-hidden="true">
+      <svg viewBox="0 0 384 384" width="80" height="80" fill="currentColor">
+        <defs><path id="launch-link" d="M90 138L90 120A102 102 0 0 1 294 120L294 265L279 273.66L240 251.14L240 120A48 48 0 0 0 146.2 105.55Z"/></defs>
+        <g><use href="#launch-link"/></g>
+        <g transform="rotate(120 192 214)"><use href="#launch-link"/></g>
+        <g transform="rotate(240 192 214)"><use href="#launch-link"/></g>
+        <path d="M163 214 206.5 188.89 206.5 239.11Z"/>
+      </svg>
+    </div>
+    <span>正在打开工作区</span>
+  </div>
+  <div id="unified-workspace"></div>
+  <div class="identity-sky" data-scene="day">
+    <canvas class="product-hero-art" data-sky width="224" height="128" aria-hidden="true"></canvas>
+  </div>
+  <noscript>资料库需要 JavaScript。</noscript>
+</body>
+</html>

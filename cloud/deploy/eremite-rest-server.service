@@ -1,0 +1,58 @@
+[Unit]
+Description=Eremite independent backup host append-only restic HTTPS storage
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+# Install only on the independently administered backup host, never the App host.
+# Pre-create eremite-rest-server; no maintenance listener is provided.
+Type=exec
+User=eremite-rest-server
+Group=eremite-rest-server
+LoadCredential=htpasswd:/etc/eremite-backup/credentials/htpasswd
+LoadCredential=tls-cert:/etc/eremite-backup/credentials/server.crt
+LoadCredential=tls-key:/etc/eremite-backup/credentials/server.key
+ExecStart=/opt/eremite-backup/rest-server-0.14.0 --append-only --private-repos --listen :8443 --path /var/lib/eremite-rest-server --htpasswd-file %d/htpasswd --tls --tls-min-ver 1.3 --tls-cert %d/tls-cert --tls-key %d/tls-key --max-size 107374182400
+StateDirectory=eremite-rest-server
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+KillMode=control-group
+TimeoutStopSec=45
+StandardOutput=journal
+StandardError=journal
+NoNewPrivileges=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/eremite-rest-server
+InaccessiblePaths=-/etc/eremite-backup/maintenance
+MemoryAccounting=true
+MemoryHigh=384M
+MemoryMax=512M
+MemorySwapMax=0
+CPUQuota=200%
+TasksAccounting=true
+TasksMax=64
+LimitNOFILE=2048
+
+[Install]
+WantedBy=multi-user.target

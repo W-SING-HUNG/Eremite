@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isLocalRequest } from "@/platform/http/local-request";
 import { createFileContentItemFromStream } from "@/modules/inbox/service";
 import { fileUploadFailureMessage, maximumFileUploadBytes, type FileUploadFailureCode, type FileUploadResponse } from "@/modules/inbox/upload-contract";
 import { FileStorageError } from "@/platform/files/service";
@@ -13,8 +14,8 @@ const response = (body: FileUploadResponse, status: number) => NextResponse.json
 });
 
 export async function POST(request: Request) {
+  if (!isLocalRequest(request.headers, true)) return failure("invalid_origin", 403);
   if (!(await isAuthorized())) return failure("unauthorized", 401);
-  if (!isSameOrigin(request)) return failure("invalid_origin", 403);
 
   const originalName = decodeHeader(request.headers.get("x-eremite-file-name"));
   const title = decodeHeader(request.headers.get("x-eremite-file-title"));
@@ -47,19 +48,6 @@ export async function POST(request: Request) {
 
 function failure(code: FileUploadFailureCode, status: number) {
   return response({ ok: false, code, message: fileUploadFailureMessage(code) }, status);
-}
-
-function isSameOrigin(request: Request) {
-  const origin = request.headers.get("origin");
-  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  if (!origin || !host) return false;
-  try {
-    const source = new URL(origin);
-    const expectedProtocol = request.headers.get("x-forwarded-proto") ?? new URL(request.url).protocol.replace(":", "");
-    return source.host === host && source.protocol === `${expectedProtocol}:`;
-  } catch {
-    return false;
-  }
 }
 
 function decodeHeader(value: string | null) {

@@ -1,4 +1,4 @@
-import path from "node:path";
+import { isNativePdf as isPdf, parseNativePdfPages, parseNativePdfParameters } from "@/modules/automations/tools/native-format-policy.mjs";
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
 import { AutomationContextError } from "@/modules/automations/tools/content-to-action-drafts";
@@ -15,6 +15,7 @@ import { managedFilePath } from "@/platform/files/service";
 import { run } from "@/platform/db/database";
 import {
   getAcceptedPdfToolsCapability,
+  PDF_TOOLS_QPDF_SHA256,
   PDF_TOOLS_TOOL_ID,
   PDF_TOOLS_LIMITS,
   pdfToolsCanonicalContract,
@@ -188,7 +189,7 @@ export const pdfToolsServerTool = {
       ...(input.parameters === undefined ? {} : { parameters: input.parameters }),
     }, async (outputs, response) => {
       const installed = await resolveInstalledPdfTools();
-      const supplier = supplierSnapshot(response, installed.packageVersion, installed.qpdfVersion, installed.qpdfSha256);
+      const supplier = supplierSnapshot(response, installed.packageVersion, installed.qpdfVersion);
       context.writePending({
         schemaVersion: 1,
         phase: "supplier_validated",
@@ -304,45 +305,13 @@ export const pdfToolsServerTool = {
 };
 
 export function parsePdfPageSelector(value: string) {
-  const tokens = value.normalize("NFKC").trim().split(/[，,]/u).map((token) => token.trim()).filter(Boolean);
-  if (tokens.length < 1 || tokens.length > 10_000) throw new AutomationContextError("input_unavailable");
-  const pages: number[] = [];
-  for (const token of tokens) {
-    const range = token.match(/^(\d+)\s*[-–—]\s*(\d+)$/u);
-    if (range) {
-      const start = Number(range[1]);
-      const end = Number(range[2]);
-      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end - start > 10_000) throw new AutomationContextError("input_unavailable");
-      for (let page = start; page <= end; page += 1) pages.push(page - 1);
-    } else {
-      const page = Number(token);
-      if (!/^\d+$/u.test(token) || !Number.isSafeInteger(page) || page < 1) throw new AutomationContextError("input_unavailable");
-      pages.push(page - 1);
-    }
-    if (pages.length > 20_000) throw new AutomationContextError("input_unavailable");
-  }
-  return { mode: "pages" as const, pages };
+  try { return parseNativePdfPages(value) as { mode:"pages"; pages:number[] }; }
+  catch { throw new AutomationContextError("input_unavailable"); }
 }
 
 function parseParameters(operation: PdfToolsOperation, value: Record<string, unknown>): PdfToolsParameters | undefined {
-  if (operation === "pdf.merge") return undefined;
-  if (operation === "pdf.split") {
-    const n = Number(value.splitEvery);
-    if (!Number.isSafeInteger(n) || n < 1 || n > 10_000) throw new AutomationContextError("input_unavailable");
-    return { strategy: { type: "every", n } };
-  }
-  if (operation === "pdf.extract") return { pageSelector: parsePdfPageSelector(String(value.pageSelector ?? "")) };
-  if (operation === "pdf.rotate") {
-    const angle = Number(value.rotateAngle);
-    const mode = String(value.rotateMode);
-    if (![90, 180, 270].includes(angle) || !["relative", "absolute"].includes(mode)) throw new AutomationContextError("input_unavailable");
-    return { pages: parsePdfPageSelector(String(value.pageSelector ?? "")), angle: angle as 90 | 180 | 270, mode: mode as "relative" | "absolute" };
-  }
-  return { pageOrder: parsePdfPageSelector(String(value.pageOrder ?? "")).pages };
-}
-
-function isPdf(filename: string, mimeType: string) {
-  return path.extname(filename).toLowerCase() === ".pdf" || mimeType.toLowerCase().split(";", 1)[0] === "application/pdf";
+  try { return parseNativePdfParameters(operation, value) as PdfToolsParameters | undefined; }
+  catch { throw new AutomationContextError("input_unavailable"); }
 }
 function outputIdempotencyKey(runId: string, index: number) {
   return `automation:${runId}:output:${index}`;
@@ -354,13 +323,13 @@ function outputTitle(input: PdfToolsInput, index: number, count: number) {
   const base = input.items[0]?.title ?? "PDF";
   return count === 1 ? `${base} · ${operationLabel(input.operation)}` : `${base} · ${operationLabel(input.operation)} ${index + 1}`;
 }
-function supplierSnapshot(response: PdfToolsSuccess, packageVersion: string, qpdfVersion: string, qpdfSha256: string) {
+function supplierSnapshot(response: PdfToolsSuccess, packageVersion: string, qpdfVersion: string) {
   return {
     packageVersion,
     coreVersion: response.provenance.coreVersion,
     protocolVersion: 1 as const,
     qpdfVersion,
-    qpdfSha256,
+    qpdfSha256: PDF_TOOLS_QPDF_SHA256,
     warnings: response.warnings.map((warning) => warning.code),
   };
 }

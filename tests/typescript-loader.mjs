@@ -17,6 +17,7 @@ export async function resolve(specifier, context, defaultResolve) {
 
   const source = path.join(sourceRoot, "src", specifier.slice(2));
   const candidates = [".ts", ".tsx", ".js", "/index.ts", "/index.tsx", "/index.js"].map((suffix) => `${source}${suffix}`);
+  if (specifier.endsWith(".mjs")) candidates.unshift(source);
   const match = candidates.find(existsSync);
   if (!match) throw new Error(`Cannot resolve ${specifier}`);
   return { url: pathToFileURL(match).href, shortCircuit: true };

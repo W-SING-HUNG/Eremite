@@ -1,6 +1,30 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { currentAskEremiteContext } from '@/app/_lib/ask-eremite-context';
+import { askSourceGroups } from '@/app/_lib/ask-source-groups';
+import { documentEvidenceLabel } from '@/modules/ai/document-contracts';
+
+const contextSource = { module: 'inbox', entity: 'content', id: 'file-a', revision: 1, fileVersionId: 'v1', label: 'A', href: '/inbox?selected=file-a' };
+const receipt = (receiptId, unit, format = 'pdf') => ({ ...contextSource, revision: 2, href: '/viewer/file-a?version=v1', document: { receiptId, format, spans: [{ unit, path: `body/p[${unit}]`, start: 0, end: 20 }] } });
+const sourceRows = [contextSource, receipt('read-1', 1), receipt('read-2', 2), receipt('read-3', 3, 'docx')];
+const beforeSources = structuredClone(sourceRows);
+const grouped = askSourceGroups(sourceRows);
+assert.equal(grouped.length, 1, 'context and all reads of one file version count as one document');
+assert.equal(grouped[0].source.href, '/viewer/file-a?version=v1', 'document header retains the fixed-version link');
+assert.deepEqual(grouped[0].entries, sourceRows, 'every original evidence record and range survives in order');
+assert.deepEqual(sourceRows, beforeSources, 'display grouping does not mutate persisted sources');
+assert.deepEqual(grouped[0].entries.filter(source => source.document).map(source => documentEvidenceLabel(source.document)), [
+  '已加入模型请求：第 1 页 0–20。到达文档末尾。',
+  '已加入模型请求：第 2 页 0–20。到达文档末尾。',
+  '已加入模型请求：body/p[3] 0–20。到达文档末尾。',
+]);
+assert.equal(askSourceGroups([...sourceRows].reverse()).length, 1, 'grouping is independent of receipt/context arrival order');
+assert.equal(askSourceGroups([...sourceRows, { ...contextSource, fileVersionId: 'v2' }, { ...contextSource, id: 'file-b' }]).length, 3);
+assert.equal(askSourceGroups([contextSource, { ...contextSource, fileVersionId: undefined }]).length, 2, 'unpinned context cannot be assumed to describe the pinned version');
+assert.equal(askSourceGroups([{ ...contextSource, fileVersionId: undefined }, { ...contextSource, fileVersionId: undefined, revision: 2 }]).length, 2, 'non-versioned source identity is unchanged');
+assert.equal(askSourceGroups([]).length, 0);
+const actionSource = { module: 'actions', entity: 'action', id: 'action-a', revision: 1, label: 'Action', href: '/actions?selected=action-a' };
+assert.deepEqual(askSourceGroups([actionSource, { ...actionSource, revision: 2 }]).map(group => group.source), [actionSource, { ...actionSource, revision: 2 }], 'other source types retain their revision identity and links');
 
 const params = values => ({ get: key => values[key] ?? null });
 const id = '00000000-0000-4000-8000-000000000001';
@@ -34,7 +58,9 @@ assert.match(component, /context: context\.target/u);
 assert.match(component, /message\.activities\.length > 0 && <ActivityTrail/u);
 assert.match(component, /running && toolTrail\.length > 0 && !detail\?\.messages\.some[\s\S]*<ActivityTrail activities=\{toolTrail\} live/u);
 const styles = await readFile('src/app/styles.css', 'utf8');
-assert.match(component, /message\.sources\.map/u);
+assert.match(component, /askSourceGroups\(message\.sources\)/u);
+assert.match(component, /参考来源 · \{groups\.length\}/u);
+assert.match(component, /group\.entries\.filter\(entry => entry\.document\)\.map/u);
 assert.match(component, /<Link href=\{source\.href\}/u);
 assert.match(component, /参考来源/u);
 assert.match(component, /message\.actionDrafts\.map/u);
@@ -65,7 +91,10 @@ assert.match(component, /创建任务/u);
 assert.match(component, /查看任务/u);
 assert.match(component, /onScroll=\{trackScroll\}/u);
 assert.match(component, /!following &&/u);
-assert.match(component, /prefers-reduced-motion/u);
+assert.doesNotMatch(component, /behavior\s*:\s*['"]smooth['"]/u, 'Streaming and history navigation must never request animated scrolling');
+assert.match(component, /if \(node && following\) node\.scrollTop = node\.scrollHeight/u, 'Stream updates scroll only while following');
+assert.match(component, /node\.scrollTop = top \+ node\.scrollHeight - height/u, 'Prepending history preserves the reading position');
+assert.match(styles, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.ask-eremite-panel \.ask-message,[^{}]*\.ask-status__mark\s*\{\s*animation: none/u, 'Reduced motion disables Ask message and status animations');
 assert.match(component, /onActivity: event/u);
 assert.match(component, /activityFailureLabel\(item\)/u);
 assert.match(component, /未能创建行动草稿/u);

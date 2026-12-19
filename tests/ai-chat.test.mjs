@@ -168,7 +168,7 @@ test('structured Action disambiguation ends the model loop without a retry', asy
   assert.match(decoded.snapshots.at(-1), /选定后只会创建待应用的修改提案/u);
 });
 
-test('Phase 0 runner passes cancellation through context and runtime', async () => {
+test('Chat runner passes cancellation through context and runtime', async () => {
   const abort = new AbortController(); let observed;
   const task = defineAITask({ id: 'test.abort', kind: 'text', contextBuilder: { id: 'host', async build(_, options) { assert.equal(options.abortSignal, abort.signal); return { items: [] }; } }, createRequest: () => ({ prompt: 'hello' }) });
   await createAITaskRunner({ async generateText(value) { observed = value.abortSignal; return { kind: 'text', text: 'ok', finishReason: 'stop' }; } }).run(task, {}, { abortSignal: abort.signal });
@@ -184,7 +184,7 @@ test('AI owned persistence: migration, atomic append, CAS, duplicate prevention,
   try {
     const thread = store.createAIThread();
     assert.equal(thread.revision, 1);
-    const input = { threadId: thread.id, expectedRevision: 1, requestId: randomUUID(), text: 'Persistent question', model: 'fixture-model', deadlineAt: new Date(Date.now() + 100000).toISOString() };
+    const input = { threadId: thread.id, expectedRevision: 1, requestId: randomUUID(), text: 'Persistent question', model: 'grok-4.6', deadlineAt: new Date(Date.now() + 100000).toISOString() };
     const identity = store.beginAIRun(input);
     assert.equal(store.getAIThread(thread.id).messages.length, 2);
     assert.throws(() => store.beginAIRun({ ...input, requestId: randomUUID() }), { code: 'ai_run_active' });

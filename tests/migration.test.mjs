@@ -23,6 +23,8 @@ try {
   const aiToolRunProposals = await readFile(path.join(process.cwd(), "db", "migrations", "0011_ai_tool_run_proposals.sql"), "utf8");
   const aiMessageActivities = await readFile(path.join(process.cwd(), "db", "migrations", "0012_ai_message_activities.sql"), "utf8");
   const retry = await readFile(path.join(process.cwd(), "db", "migrations", "0013_automation_run_retry.sql"), "utf8");
+  const documentReads = await readFile(path.join(process.cwd(), "db", "migrations", "0014_ai_document_reads.sql"), "utf8");
+  const providerHistory = await readFile(path.join(process.cwd(), "db", "migrations", "0015_ai_provider_history.sql"), "utf8");
   db.exec(initial);
   const stamp = "2026-01-01T00:00:00.000Z";
   db.prepare("INSERT INTO file_assets VALUES (?, ?, ?, ?, ?, ?, ?)").run("shared-asset", "a".repeat(64), "original.txt", "text/plain", 7, "a".repeat(64), stamp);
@@ -34,6 +36,7 @@ try {
   db.exec("BEGIN IMMEDIATE");
   try { db.exec(lifecycle); db.exec("COMMIT"); }
   catch (error) { db.exec("ROLLBACK"); throw error; }
+
   db.prepare("UPDATE content_items SET tags = '学习， 资料,学习' WHERE id = 'content-a'").run();
   db.exec("BEGIN IMMEDIATE");
   try { db.exec(organization); db.exec("COMMIT"); }
@@ -45,9 +48,22 @@ try {
   try { db.exec(compatibility); db.exec(automation); db.exec(conversations); db.exec(aiActionDrafts); db.exec(aiActionUpdates); db.exec(aiActionDisambiguation); db.exec(aiToolRunProposals); db.exec(aiMessageActivities); db.exec(retry); db.exec("COMMIT"); }
   catch (error) { db.exec("ROLLBACK"); throw error; }
 
+  // Existing conversation provenance must survive the additive A1 migration.
+  db.prepare("INSERT INTO ai_threads (id, title, created_at, updated_at) VALUES ('old-thread', 'Old', ?, ?)").run(stamp, stamp);
+  db.prepare("INSERT INTO ai_messages (id, thread_id, ordinal, role, content, created_at) VALUES ('old-message', 'old-thread', 1, 'assistant', 'Historical answer', ?)").run(stamp);
+  db.prepare("INSERT INTO ai_message_sources (message_id, source_key, module, entity, entity_id, revision, label, href) VALUES ('old-message', 'old-source', 'inbox', 'content', 'content-a', 1, 'Old source', '/inbox?selected=content-a')").run();
+  db.exec('BEGIN IMMEDIATE');
+  try { db.exec(documentReads); db.exec('COMMIT'); } catch (error) { db.exec('ROLLBACK'); throw error; }
+  const oldSource = db.prepare("SELECT * FROM ai_message_sources WHERE message_id = 'old-message'").get();
+  assert.equal(oldSource.label, 'Old source'); assert.equal(oldSource.file_version_id, null); assert.equal(oldSource.document_read_id, null);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM ai_document_reads').get().n, 0, 'migration must not invent historical body evidence');
+  db.exec('BEGIN IMMEDIATE');
+  try { db.exec(providerHistory); db.exec('COMMIT'); } catch (error) { db.exec('ROLLBACK'); throw error; }
+  assert.equal(db.prepare("SELECT provider_replay_policy FROM ai_messages WHERE id = 'old-message'").get().provider_replay_policy, 'allow', 'unaffected legacy messages retain ordinary context');
+
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map((row) => row.name);
   for (const table of ['ai_threads', 'ai_messages', 'ai_runs', 'ai_message_sources', 'ai_message_action_drafts', 'ai_action_update_proposals', 'ai_action_disambiguations', 'ai_action_disambiguation_candidates']) assert.ok(tables.includes(table));
-  for (const table of ["ai_tool_run_proposals", "ai_message_activities"]) assert.ok(tables.includes(table));
+  for (const table of ["ai_tool_run_proposals", "ai_message_activities", "ai_document_reads"]) assert.ok(tables.includes(table));
   const schema = new Map(db.prepare("SELECT type, name, sql FROM sqlite_master WHERE type IN ('table', 'index', 'trigger')").all().map((row) => [row.name, row]));
   for (const name of [
     "ai_tool_run_proposals_message", "ai_tool_run_proposals_require_pending_insert",
@@ -87,5 +103,5 @@ try {
   assert.throws(() => db.prepare("INSERT INTO action_content_items (action_id, content_item_id, created_at) VALUES ('missing', 'missing', 'now')").run());
   assert.throws(() => db.prepare("INSERT INTO content_items (id, kind, title, tags, status, created_at, updated_at) VALUES ('x', 'file', 'broken', '', 'inbox', 'now', 'now')").run());
   db.close();
-  console.log("Migration test passed: populated v1 data upgrades through 0013, preserving historical Runs and adding guarded retry lineage.");
+  console.log("Migration test passed: populated v1 data upgrades through 0015, preserving historical Runs, ordinary context and old conversation sources without inventing body evidence.");
 } finally { await rm(directory, { recursive: true, force: true }); }

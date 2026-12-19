@@ -68,7 +68,7 @@ try {
   assert.match(proposalTool.description, /exact availableFileConversions id/u);
   assert.equal(proposalTool.inputSchema.safeParse({ kind: 'file_converter', contentItemId: pngId }).success, false, 'conversionId is required');
   assert.equal(proposalTool.inputSchema.safeParse({ kind: 'file_converter', contentItemId: pngId, conversionId: 'png-to-jpeg', toolId: 'unapproved' }).success, false, 'model schema remains strict');
-  const runtimeSource = await readFile(new URL('../src/modules/ai/runtime.ts', import.meta.url), 'utf8');
+  const runtimeSource = await readFile(new URL('../src/modules/ai/runtime-engine.ts', import.meta.url), 'utf8');
   assert.match(runtimeSource, /you MUST call propose_tool_run/u);
   assert.match(runtimeSource, /exact conversionId from availableFileConversions/u);
   assert.match(runtimeSource, /Host rejected a proposal ONLY after propose_tool_run was actually called and returned a Tool error/u);

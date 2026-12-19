@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ChevronRight, Folder, FolderPlus, FolderRoot, Inbox, RotateCcw } from "lucide-react";
 import type { Project } from "@/modules/projects/service";
 import { createFolderAction } from "@/app/resource-actions";
+import { useInboxUi } from "@/app/_components/inbox-ui-context";
 import { Dialog } from "@/app/_components/ui/dialog";
 import { MutationForm } from "@/app/_components/ui/mutation-form";
 import { EmptyState, Notice } from "@/app/_components/ui/surface";
@@ -22,6 +23,7 @@ export function DestinationBrowser({
   formId: string;
   onDestinationChange?: (state: { destination: ResourceDestination | null; noOp: boolean }) => void;
 }) {
+  const ui = useInboxUi();
   const activeProjects = useMemo(() => projects.filter((project) => !project.archived_at && !project.trashed_at), [projects]);
   const [projectId, setProjectId] = useState<string | null | undefined>(undefined);
   const [folderId, setFolderId] = useState<string | null>(null);
@@ -51,9 +53,12 @@ export function DestinationBrowser({
     const search = new URLSearchParams({ projectId });
     if (folderId) search.set("parentId", folderId);
     if (excludeFolderId) search.set("exclude", excludeFolderId);
-    fetch(`/api/folders/destinations?${search}`, { signal: controller.signal })
-      .then((response) => response.ok ? response.json() : Promise.reject(new Error("destination_failed")))
+    const request = ui ? ui.destinations(search, controller.signal) :
+      fetch(`/api/folders/destinations?${search}`, { signal: controller.signal })
+        .then((response) => response.ok ? response.json() : Promise.reject(new Error("destination_failed")));
+    request
       .then((payload: { folders: BrowserFolder[]; breadcrumbs: BrowserCrumb[] }) => {
+        if (controller.signal.aborted) return;
         setFolders(payload.folders); setBreadcrumbs(payload.breadcrumbs);
       })
       .catch((reason) => { if (!(reason instanceof Error && reason.name === "AbortError")) setError(true); })
@@ -93,7 +98,7 @@ export function DestinationBrowser({
     </div>
     <div className="destination-browser__summary" aria-live="polite"><span>将移到</span><strong>{destination?.label ?? "请选择位置"}</strong>{noOp && <small>当前就在这里</small>}</div>
     <Dialog open={createOpen} onClose={() => setCreateOpen(false)} title="新建文件夹" description={`创建在 ${destination?.label ?? "当前位置"}`}>
-      <MutationForm action={createFolderAction} className="drawer-form" onSuccess={({ objectId }, form) => { form.reset(); setCreateOpen(false); setFolderId(objectId); setReloadKey((value) => value + 1); }}>
+      <MutationForm action={ui?.createFolder ?? createFolderAction} className="drawer-form" onSuccess={({ objectId }, form) => { form.reset(); setCreateOpen(false); setFolderId(objectId); setReloadKey((value) => value + 1); }}>
         {({ pending }) => <><input type="hidden" name="projectId" value={projectId ?? ""} /><input type="hidden" name="parentId" value={folderId ?? ""} /><label>名称<input data-dialog-initial-focus name="name" required maxLength={255} disabled={pending} /></label><button className="primary-button" disabled={pending}>{pending ? "正在创建…" : "创建并进入"}</button></>}
       </MutationForm>
     </Dialog>

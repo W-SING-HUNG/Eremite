@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 384" width="384" height="384" fill="#222326">
+  <path id="link" d="M90 138L90 120A102 102 0 0 1 294 120L294 265L279 273.66L240 251.14L240 120A48 48 0 0 0 146.2 105.55Z"/>
+  <use href="#link" transform="rotate(120 192 214)"/>
+  <use href="#link" transform="rotate(240 192 214)"/>
+  <path id="core" d="M163 214 206.5 188.89 206.5 239.11Z"/>
+</svg>

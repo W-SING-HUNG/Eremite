@@ -1,7 +1,10 @@
 "use client";
 
+import type { MutationResult } from "@/app/_lib/mutation-result";
+import { MutationForm } from "@/app/_components/ui/mutation-form";
 import { useState } from "react";
 import { FileText, Folder, FolderKanban, ListChecks, RotateCcw, Trash2, Workflow } from "lucide-react";
+import { EmptyState } from "@/app/_components/ui/surface";
 import {
   permanentlyDeleteActionAction, permanentlyDeleteAutomationAction, permanentlyDeleteContentAction,
   permanentlyDeleteFolderAction, permanentlyDeleteProjectAction, restoreActionAction,
@@ -28,16 +31,31 @@ type Selection =
   | { type: "run"; entry: AutomationRun }
   | null;
 
-export function TrashWorkspace({ projects, folders, content, actions, runs }: { projects: ProjectEntry[]; folders: FolderEntry[]; content: ContentItem[]; actions: ActionItem[]; runs: AutomationRun[] }) {
+type RestoreKind = Exclude<Selection, null>["type"];
+export type TrashTransport = {
+  restore(kind: RestoreKind, form: FormData): Promise<MutationResult>;
+  refresh(): void;
+  readOnly: boolean;
+};
+export function TrashWorkspace({ projects, folders, content, actions, runs, transport }: {
+  projects: ProjectEntry[]; folders: FolderEntry[]; content: ContentItem[]; actions: ActionItem[]; runs: AutomationRun[];
+  transport?: TrashTransport;
+}) {
   const [selection, setSelection] = useState<Selection>(null);
+  const restore = (kind: RestoreKind, entry: { id: string; revision: number }, title: string, local: React.ReactNode) =>
+    transport ? <MutationForm action={(form) => transport.restore(kind, form)} onSuccess={transport.refresh} onConflict={transport.refresh}>
+      {({ pending }) => <><Base id={entry.id} revision={entry.revision} />
+        <button className="quiet-button" aria-label={"恢复 " + title} disabled={pending || transport.readOnly}><RotateCcw size={14} />恢复</button>
+      </>}
+    </MutationForm> : local;
   const total = projects.length + folders.length + content.length + actions.length + runs.length;
   return <div className="trash-workspace">
-    {total === 0 ? <div className="unified-empty"><Trash2 size={28} /><h2>回收站是空的</h2><p>移到回收站的专案、文件夹、资料、行动和运行记录会出现在这里。</p></div> : <>
-      <TrashGroup title="专案">{projects.map((entry) => <TrashRow key={entry.item.id} icon={<FolderKanban size={17} />} title={entry.item.name} meta={`${entry.folders} 个文件夹 · ${entry.content} 条资料 · ${entry.actions} 个行动 · ${entry.runs} 条运行记录`} restore={<form action={restoreProjectAction}><Base id={entry.item.id} revision={entry.item.revision} /><button className="quiet-button"><RotateCcw size={14} />恢复</button></form>} onDelete={() => setSelection({ type: "project", entry })} />)}</TrashGroup>
-      <TrashGroup title="文件夹">{folders.map((entry) => <TrashRow key={entry.item.id} icon={<Folder size={17} />} title={entry.item.name} meta={`${entry.folders} 个文件夹 · ${entry.content} 条资料`} restore={<form action={restoreFolderAction}><Base id={entry.item.id} revision={entry.item.revision} /><button className="quiet-button"><RotateCcw size={14} />恢复</button></form>} onDelete={() => setSelection({ type: "folder", entry })} />)}</TrashGroup>
-      <TrashGroup title="资料">{content.map((entry) => <TrashRow key={entry.id} icon={<FileText size={17} />} title={entry.title} meta={entry.kind === "file" ? `文件 · ${entry.original_name}` : "链接"} restore={<form action={restoreContentAction}><Base id={entry.id} revision={entry.revision} /><button className="quiet-button"><RotateCcw size={14} />恢复</button></form>} onDelete={() => setSelection({ type: "content", entry })} />)}</TrashGroup>
-      <TrashGroup title="行动">{actions.map((entry) => <TrashRow key={entry.id} icon={<ListChecks size={17} />} title={entry.title} meta={`${actionStatusLabel[entry.status] ?? entry.status} · ${priorityLabel[entry.priority] ?? entry.priority}`} restore={<form action={restoreActionAction}><Base id={entry.id} revision={entry.revision} /><button className="quiet-button"><RotateCcw size={14} />恢复</button></form>} onDelete={() => setSelection({ type: "action", entry })} />)}</TrashGroup>
-      <TrashGroup title="运行记录">{runs.map((entry) => <TrashRow key={entry.id} icon={<Workflow size={17} />} title={entry.target_name_snapshot} meta={`${entry.input_summary} · ${runStatusLabel[entry.status] ?? entry.status} · ${entry.project_name_snapshot ?? "未归入专案"}`} restore={<form action={restoreAutomationAction}><Base id={entry.id} revision={entry.revision} /><button className="quiet-button"><RotateCcw size={14} />恢复</button></form>} onDelete={() => setSelection({ type: "run", entry })} />)}</TrashGroup>
+    {total === 0 ? <EmptyState title="回收站是空的" description="移到回收站的专案、文件夹、资料、行动和运行记录会出现在这里。" icon={Trash2} /> : <>
+      <TrashGroup title="专案">{projects.map((entry) => <TrashRow key={entry.item.id} icon={<FolderKanban size={17} />} title={entry.item.name} meta={`${entry.folders} 个文件夹 · ${entry.content} 条资料 · ${entry.actions} 个行动 · ${entry.runs} 条运行记录`} restore={restore("project", entry.item, entry.item.name, <form action={restoreProjectAction}><Base id={entry.item.id} revision={entry.item.revision} /><button className="quiet-button"><RotateCcw size={14} />恢复</button></form>)} onDelete={transport ? undefined : () => setSelection({ type: "project", entry })} />)}</TrashGroup>
+      <TrashGroup title="文件夹">{folders.map((entry) => <TrashRow key={entry.item.id} icon={<Folder size={17} />} title={entry.item.name} meta={`${entry.folders} 个文件夹 · ${entry.content} 条资料`} restore={restore("folder", entry.item, entry.item.name, <form action={restoreFolderAction}><Base id={entry.item.id} revision={entry.item.revision} /><button className="quiet-button"><RotateCcw size={14} />恢复</button></form>)} onDelete={transport ? undefined : () => setSelection({ type: "folder", entry })} />)}</TrashGroup>
+      <TrashGroup title="资料">{content.map((entry) => <TrashRow key={entry.id} icon={<FileText size={17} />} title={entry.title} meta={entry.kind === "file" ? `文件 · ${entry.original_name}` : "链接"} restore={restore("content", entry, entry.title, <form action={restoreContentAction}><Base id={entry.id} revision={entry.revision} /><button className="quiet-button"><RotateCcw size={14} />恢复</button></form>)} onDelete={transport ? undefined : () => setSelection({ type: "content", entry })} />)}</TrashGroup>
+      <TrashGroup title="行动">{actions.map((entry) => <TrashRow key={entry.id} icon={<ListChecks size={17} />} title={entry.title} meta={`${actionStatusLabel[entry.status] ?? entry.status} · ${priorityLabel[entry.priority] ?? entry.priority}`} restore={restore("action", entry, entry.title, <form action={restoreActionAction}><Base id={entry.id} revision={entry.revision} /><button className="quiet-button"><RotateCcw size={14} />恢复</button></form>)} onDelete={transport ? undefined : () => setSelection({ type: "action", entry })} />)}</TrashGroup>
+      <TrashGroup title="运行记录">{runs.map((entry) => <TrashRow key={entry.id} icon={<Workflow size={17} />} title={entry.target_name_snapshot} meta={`${entry.input_summary} · ${runStatusLabel[entry.status] ?? entry.status} · ${entry.project_name_snapshot ?? "未归入专案"}`} restore={restore("run", entry, entry.target_name_snapshot, <form action={restoreAutomationAction}><Base id={entry.id} revision={entry.revision} /><button className="quiet-button"><RotateCcw size={14} />恢复</button></form>)} onDelete={transport ? undefined : () => setSelection({ type: "run", entry })} />)}</TrashGroup>
     </>}
     <PermanentDeleteDialog selection={selection} onClose={() => setSelection(null)} />
   </div>;
@@ -49,8 +67,8 @@ function TrashGroup({ title, children }: { title: string; children: React.ReactN
   return <section className="trash-section"><h2>{title}<span>{count}</span></h2><div className="trash-list">{children}</div></section>;
 }
 
-function TrashRow({ icon, title, meta, restore, onDelete }: { icon: React.ReactNode; title: string; meta: string; restore: React.ReactNode; onDelete: () => void }) {
-  return <article className="trash-row"><span className="resource-icon">{icon}</span><div><strong title={title}>{title}</strong><small>{meta}</small></div><div className="trash-actions">{restore}<Menu label={`${title} 更多操作`}><MenuItem danger onClick={onDelete}><Trash2 size={14} />永久删除</MenuItem></Menu></div></article>;
+function TrashRow({ icon, title, meta, restore, onDelete }: { icon: React.ReactNode; title: string; meta: string; restore: React.ReactNode; onDelete?: () => void }) {
+  return <article className="trash-row"><span className="resource-icon">{icon}</span><div><strong title={title}>{title}</strong><small>{meta}</small></div><div className="trash-actions">{restore}{onDelete && <Menu label={`${title} 更多操作`}><MenuItem danger onClick={onDelete}><Trash2 size={14} />永久删除</MenuItem></Menu>}</div></article>;
 }
 
 function PermanentDeleteDialog({ selection, onClose }: { selection: Selection; onClose: () => void }) {

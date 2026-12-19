@@ -7,7 +7,7 @@
     "cloud/web/local-actions/ask-stream.ts": "371f85cc601c6f451b765fabac7b5bebb113189e30428939cd3881b830b600ba",
     "cloud/web/local-actions/browser-jsx.mjs": "64bca46a7e2ca27d85c0a86bb37de2efa959bb4649e7ee3e658d094710f2d76e",
     "cloud/web/local-actions/navigation.tsx": "6cb40a78821c38deff2ebf4d7428e28d3aa4bc331f07b0f62192f43682fac36c",
-    "package-lock.json": "7d6c59f4c2a78e731bc6e3871f312d480655ed39dcb8e29d96992d2a9f775532",
+    "package-lock.json": "0f71f7b8a7e9d1838869c785bcebeec633c4180396fda4bf61ba26a90f5a4257",
     "scripts/build-local-actions.mjs": "67ad2a6c97f15539088c9972ef9c54b198359cce044553dea0547a686142723b",
     "scripts/local-actions-loader.cjs": "ab073c5a11a9cdbdaa115397039f7b7749125fd02197042dd4186fbb08ccbb07",
     "src/app/_components/ask-eremite.tsx": "13c083405621ae249a94894c79499fa1cb035ea56c9b1119ecba826e31136b35",

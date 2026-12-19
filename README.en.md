@@ -5,7 +5,7 @@
 <h1 align="center">From a note to the next action</h1>
 
 <p align="center">
-  Eremite is a personal workspace for files, links and tasks. Keep the source within reach as you move between devices.
+  Eremite 2.0 is a personal workspace for files, links and tasks. Keep the source within reach as you move between devices.
 </p>
 
 <p align="center">
@@ -15,6 +15,8 @@
 <img src="cloud/web/eremite-product-hero.webp" width="100%" alt="Desktop library with photography notes, a class schedule, an equipment list and reference links">
 
 <p align="center"><sub>Windows　 /　 Web　 /　 Mobile browsers</sub></p>
+
+<p align="center"><a href="https://github.com/W-SING-HUNG/Eremite/releases">Download the source and read the release notes ↗</a></p>
 
 ## Workspace tour
 

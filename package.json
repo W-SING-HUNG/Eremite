@@ -1,6 +1,6 @@
 {
   "name": "eremite",
-  "version": "1.8.0-dev.0",
+  "version": "2.0.0",
   "description": "A personal workspace for files, projects and actions across Windows, the web and mobile.",
   "private": true,
   "scripts": {

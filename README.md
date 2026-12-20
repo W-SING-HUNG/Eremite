@@ -5,7 +5,7 @@
 <h1 align="center">从资料到下一步行动</h1>
 
 <p align="center">
-  Eremite 是一个跨设备的私人工作区。把文件、链接和待办放在一起，从行动清单随时回到原文。
+  Eremite 2.0 是一个跨设备的私人工作区。把文件、链接和待办放在一起，从行动清单随时回到原文。
 </p>
 
 <p align="center">
@@ -15,6 +15,8 @@
 <img src="cloud/web/eremite-product-hero.webp" width="100%" alt="桌面资料库中的摄影笔记、课程表、器材清单和参考链接">
 
 <p align="center"><sub>Windows　 /　 网页　 /　 手机浏览器</sub></p>
+
+<p align="center"><a href="https://github.com/W-SING-HUNG/Eremite/releases">下载源码与查看发行说明 ↗</a></p>
 
 ## 工作区导览
 

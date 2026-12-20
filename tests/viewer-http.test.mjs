@@ -226,8 +226,23 @@ try {
     assert.equal(denied.status, 401);
     assert.equal(denied.headers.get("location"), null);
   }
+  // Both supported spellings retain their exact origin on the launcher's port.
+  for (const host of ['127.0.0.1', 'localhost']) {
+    const authority = host + ':' + port;
+    const headers = { host: authority, 'x-forwarded-host': authority, 'x-forwarded-port': String(port), 'x-forwarded-proto': 'http' };
+    const redirected = await rawLoopbackGet(port, '/files/' + pdfId, { ...auth, ...headers });
+    assert.equal(redirected.status, 307);
+    assert.equal(redirected.location, viewerLocation);
+    assert.equal(new URL(redirected.location, 'http://' + authority).href, 'http://' + authority + viewerLocation);
+    const denied = await rawLoopbackGet(port, '/files/' + pdfId, headers);
+    assert.equal(denied.status, 401);
+    assert.equal(denied.location, undefined);
+  }
+  // The proxy rejects inconsistent authorities before session lookup or routing.
   // Send raw headers over loopback; never resolve or connect to these synthetic Hosts.
   for (const headers of [
+    { origin: "https://example.invalid" },
+    { "x-forwarded-port": "3000" },
     { host: "example.invalid" },
     { host: "127.0.0.1:3000" },
     { host: "127.0.0.1@example.invalid" },
@@ -237,13 +252,12 @@ try {
     { host: "example.invalid", "x-forwarded-host": "example.invalid", "x-forwarded-proto": "https", "x-forwarded-port": "443" },
     { forwarded: "for=192.0.2.1;host=example.invalid;proto=https" },
   ]) {
-    const redirected = await rawLoopbackGet(port, `/files/${pdfId}`, { ...auth, ...headers });
-    assert.equal(redirected.status, 307);
-    assert.equal(redirected.location, viewerLocation, "Host/forwarding headers cannot supply the redirect origin");
-    assert.equal(new URL(redirected.location, baseUrl).href, `${baseUrl}${viewerLocation}`);
-    const denied = await rawLoopbackGet(port, `/files/${pdfId}`, headers);
-    assert.equal(denied.status, 401);
-    assert.equal(denied.location, undefined);
+    for (const session of [auth, {}]) {
+      const blocked = await rawLoopbackGet(port, '/files/' + pdfId, { ...session, ...headers });
+      assert.equal(blocked.status, 403, 'invalid authority must be rejected before authentication');
+      assert.equal(blocked.location, undefined, 'a rejected request must not redirect');
+      assert.equal(blocked.cacheControl, 'no-store');
+    }
   }
   assert.equal((await fetch(`${baseUrl}/viewer/${pdfId}`, { redirect: "manual" })).status, 307);
   const viewerPage = await fetch(`${baseUrl}/viewer/${pdfId}`, { headers: auth });
@@ -300,7 +314,7 @@ function rawLoopbackGet(port, pathname, headers) {
   return new Promise((resolve, reject) => {
     const request = httpRequest({ hostname: "127.0.0.1", port, path: pathname, headers }, (response) => {
       response.resume();
-      response.on("end", () => resolve({ status: response.statusCode, location: response.headers.location }));
+      response.on("end", () => resolve({ status: response.statusCode, location: response.headers.location, cacheControl: response.headers['cache-control'] }));
       response.on("error", reject);
     });
     request.on("error", reject);

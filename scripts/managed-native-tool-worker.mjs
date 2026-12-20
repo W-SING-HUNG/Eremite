@@ -111,10 +111,16 @@ export async function startManagedNativeWorker(filename) {
     }
   });
   server.maxConnections = 16;
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen({ host: '127.0.0.1', port: Number(port), exclusive: true }, resolve);
-  });
+  await engine.prepare();
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen({ host: '127.0.0.1', port: Number(port), exclusive: true }, resolve);
+    });
+  } catch (failure) {
+    await engine.close();
+    throw failure;
+  }
   return async () => {
     closing = true;
     currentAbort?.abort();
@@ -131,5 +137,11 @@ if (import.meta.main) {
     console.log(JSON.stringify({ event: 'managed_native_worker_ready' }));
     process.once('SIGINT', close);
     process.once('SIGTERM', close);
-  } catch (failure) { console.error(failure.code ?? 'native_worker_start_rejected'); process.exitCode = 1; }
+  } catch (failure) {
+    console.error(failure.code ?? 'native_worker_start_rejected');
+    if (failure.code === 'native_short_workspace_unavailable') {
+      console.error('Choose a private local scratch directory or set EREMITE_TOOL_SHORT_ROOT to a shorter existing directory.');
+    }
+    process.exitCode = 1;
+  }
 }

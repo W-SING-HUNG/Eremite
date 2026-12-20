@@ -5,7 +5,7 @@
 <h1 align="center">从资料到下一步行动</h1>
 
 <p align="center">
-  Eremite 2.0 是一个跨设备的私人工作区。把文件、链接和待办放在一起，从行动清单随时回到原文。
+  Eremite 2.0.1 是一个跨设备的私人工作区。把文件、链接和待办放在一起，从行动清单随时回到原文。
 </p>
 
 <p align="center">
@@ -166,6 +166,8 @@ npm.cmd ci
 npm.cmd ci --prefix cloud --ignore-scripts
 npm.cmd run build
 ```
+
+**启动临时服务**　运行 `npm.cmd run dev` 启动本地 HTTPS 服务。可用测试邮箱注册，输入 `stop` 结束会话并清理数据。[开发指南](docs/start.md)
 
 **体验示例工作区**　按[启动指南](docs/start.md)配置 WSL 2 和 WSLg，打开包含八条资料的示例。搜索「摄影课程」，从「行动」切换到「资料」，即可浏览上面的专案。
 

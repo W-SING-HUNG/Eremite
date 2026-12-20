@@ -41,7 +41,6 @@ if ($Repair) {
     if ($UpgradeFrom -or $ExpectedPreviousArtifact -or $InstallLease -or $PreviousLease) { throw 'Repair must use the selected slot and its own leases.' }
 } else {
     $scratch = Resolve-PlainDirectory $ToolTempRoot
-    if ($scratch.Length -gt 47) { throw 'The isolated tool temporary root exceeds the supported length.' }
 }
 
 function Copy-UpgradeState([string]$Source, [string]$Destination) {

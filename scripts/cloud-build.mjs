@@ -57,6 +57,7 @@ export const cloudInputs = Object.freeze([
   "cloud/ai/shared/tool-catalog.mjs",
   "cloud/ai/chat-store.mjs",
   "cloud/ai/credentials.mjs",
+  "cloud/runtime/windows-private-file.mjs",
   "cloud/ai/shared/build.json",
   "cloud/ai/shared/runtime-engine.mjs",
   "cloud/ai/shared/provider-engine.mjs",
@@ -409,6 +410,7 @@ export function checkCloudImports(snapshotRoot, parse) {
       const resolved=value.startsWith('.')?path.resolve(path.dirname(filename),value):null;
       const operational=filename.startsWith(path.join(snapshotRoot,'cloud/ops')+path.sep)||filename.startsWith(path.join(snapshotRoot,'scripts')+path.sep)||filename.startsWith(path.join(snapshotRoot,'cloud/deploy')+path.sep);
       if([path.join(snapshotRoot,'cloud/ai/credentials.mjs'),path.join(snapshotRoot,'cloud/runtime/native-executor-config.mjs'),path.join(snapshotRoot,'cloud/runtime/review-registration-config.mjs')].includes(resolved) && filename!==path.join(snapshotRoot,'scripts/cloud-start.mjs')) throw failure('cloud_operational_authority_boundary');
+      if (resolved === path.join(snapshotRoot, 'cloud/runtime/windows-private-file.mjs') && filename !== path.join(snapshotRoot, 'cloud/ai/credentials.mjs')) throw failure('cloud_operational_authority_boundary');
       const dataAuthority=['scripts/cloud-restore-access.mjs','scripts/cloud-admin.mjs','scripts/cloud-start.mjs','scripts/cloud-backup.mjs','scripts/cloud-files.mjs','scripts/cloud-owner.mjs','scripts/cloud-data.mjs','scripts/cloud-recovery.mjs','cloud/ops/backup.mjs','cloud/ops/restore.mjs','cloud/ops/restic.mjs','cloud/ops/maintenance.mjs'];
       if(resolved===path.join(snapshotRoot,'cloud/runtime/data.mjs')&&!dataAuthority.some(name=>filename===path.join(snapshotRoot,name)))throw failure('cloud_operational_authority_boundary');
       if(resolved?.startsWith(path.join(snapshotRoot,'cloud/deploy')+path.sep)&&!operational)throw failure('cloud_operational_authority_boundary');
@@ -443,7 +445,7 @@ export function checkCloudImports(snapshotRoot, parse) {
       if (value === 'otpauth' && filename === path.join(snapshotRoot,'cloud/identity/identity.mjs')) return;
       if (value === 'node:v8' && filename === path.join(snapshotRoot,'scripts/cloud-start.mjs')) return;
       // The foundation lease uses bounded OS process-identity inspection only.
-      if (value === 'node:child_process' && ['cloud/runtime/data.mjs', 'cloud/runtime/managed-native-tools.mjs', 'scripts/cloud-start.mjs','cloud/ops/restic.mjs','cloud/ops/maintenance.mjs','cloud/deploy/start-proxy.mjs'].some(name => filename === path.join(snapshotRoot, name))) return;
+      if (value === 'node:child_process' && ['cloud/runtime/data.mjs', 'cloud/runtime/managed-native-tools.mjs', 'cloud/runtime/windows-private-file.mjs', 'scripts/cloud-start.mjs','cloud/ops/restic.mjs','cloud/ops/maintenance.mjs','cloud/deploy/start-proxy.mjs'].some(name => filename === path.join(snapshotRoot, name))) return;
       if (['node:http','node:https'].includes(value) && filename === path.join(snapshotRoot,'cloud/ops/restic-transport.mjs')) return;
       if (['node:https','node:stream','node:stream/promises'].includes(value) && filename===path.join(snapshotRoot,'cloud/runtime/managed-native-tools.mjs')) return;
       if (value === 'node:string_decoder' && filename === path.join(snapshotRoot,'cloud/deploy/start-proxy.mjs')) return;

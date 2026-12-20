@@ -5,7 +5,7 @@ import path from 'node:path';
 const required = [
   'package.json', 'package-lock.json', 'LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.md',
   'cloud/sync/native-host.mjs', 'cloud/sync/native-tools.mjs', 'cloud/sync/native-tool-options.mjs',
-  'scripts/windows-account.mjs', 'scripts/windows-credential-store.ps1', 'scripts/native-tool-worker.mjs',
+  'scripts/private-directory.mjs', 'scripts/windows-account.mjs', 'scripts/windows-credential-store.ps1', 'scripts/native-tool-worker.mjs',
   'src/modules/automations/tools/native-format-policy.mjs',
 ];
 

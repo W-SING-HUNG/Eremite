@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import { lstatSync, openSync, closeSync, fstatSync, readFileSync, realpathSync, constants } from 'node:fs';
 import path from 'node:path';
+import { readWindowsPrivateFile } from '../runtime/windows-private-file.mjs';
 
 const fail = () => { throw Object.assign(new Error('cloud_ai_credentials_invalid'), { code:'cloud_ai_credentials_invalid' }); };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -16,18 +17,10 @@ export function safeManagedProviderURL(input) {
   return url.href.replace(/\/$/u,'');
 }
 
-/** The optional credential file is provisioned by the Cloud operator outside the artifact and backup data root. */
-export function loadWorkspaceAiProviders(filename, { dataRoot,artifactRoot }) {
-  if (filename === undefined) return null;
-  if (process.platform === 'win32' || typeof filename !== 'string' || !path.isAbsolute(filename)) fail();
-  const absolute = path.resolve(filename);
+function readProtectedFile(absolute) {
+  if (process.platform === 'win32') return readWindowsPrivateFile(absolute);
   let fd;
   try {
-    if (realpathSync(absolute) !== absolute) fail();
-    for (const protectedRoot of [dataRoot,artifactRoot]) {
-      const relative=path.relative(realpathSync(protectedRoot),absolute);
-      if (relative==='' || (!path.isAbsolute(relative) && relative!=='..' && !relative.startsWith('..'+path.sep))) fail();
-    }
     for (let directory=path.dirname(absolute);;directory=path.dirname(directory)) {
       const record=lstatSync(directory);
       if (!record.isDirectory() || record.isSymbolicLink() || (record.mode & 0o022)) fail();
@@ -36,7 +29,26 @@ export function loadWorkspaceAiProviders(filename, { dataRoot,artifactRoot }) {
     fd=openSync(absolute,constants.O_RDONLY|constants.O_NOFOLLOW);
     const info=fstatSync(fd), owner=process.getuid();
     if (!info.isFile() || (info.uid!==owner&&info.uid!==0) || info.nlink!==1 || (info.mode&0o077) || info.size>65536) fail();
-    const {workspaces,formatVersion,...other}=JSON.parse(readFileSync(fd,'utf8'));
+    return readFileSync(fd);
+  } finally { if(fd!==undefined)closeSync(fd); }
+}
+
+/** Read only at service startup. The credential never enters a browser bundle. */
+export function loadWorkspaceAiProviders(filename, { dataRoot,artifactRoot }) {
+  if (filename === undefined) return null;
+  if (typeof filename !== 'string' || !path.isAbsolute(filename)) fail();
+  const absolute = path.resolve(filename);
+  try {
+    if (realpathSync(absolute) !== absolute) fail();
+    for (const protectedRoot of [dataRoot,artifactRoot]) {
+      const relative=path.relative(realpathSync(protectedRoot),absolute);
+      if (relative==='' || (!path.isAbsolute(relative) && relative!=='..' && !relative.startsWith('..'+path.sep))) fail();
+    }
+    const bytes = readProtectedFile(absolute);
+    let record;
+    try { record = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+    finally { bytes.fill(0); }
+    const {workspaces,formatVersion,...other}=record;
     if (formatVersion!==1 || Object.keys(other).length || !Array.isArray(workspaces) || workspaces.length>128) fail();
     const providers=new Map();
     for (const raw of workspaces) {
@@ -50,5 +62,4 @@ export function loadWorkspaceAiProviders(filename, { dataRoot,artifactRoot }) {
     }
     return workspaceId=>providers.get(workspaceId)??null;
   } catch { fail(); }
-  finally { if(fd!==undefined)closeSync(fd); }
 }

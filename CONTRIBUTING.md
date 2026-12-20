@@ -6,6 +6,15 @@
 
 ## 开始开发
 
+提交改动需要完整的 Git 历史。请从自己的分支或 Fork 开始，在克隆目录的根目录运行检查。若使用浅克隆，先运行 `git fetch --unshallow`。
+
+```powershell
+git clone https://github.com/W-SING-HUNG/Eremite.git
+cd Eremite
+```
+
+发行 ZIP 可用于构建和体验。解压后运行 `npm.cmd run check:source` 可核对源码和依赖包。提交检查还会读取 Git 索引、基准版本和提交身份，需要在完整克隆中执行。
+
 按[快速开始](docs/start.md)安装依赖。完整验证使用 Windows x64、Node.js 24.23.0 和 [qpdf 12.4.3](docs/tools.md)。
 
 ```powershell

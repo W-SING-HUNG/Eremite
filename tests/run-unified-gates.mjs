@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 const preload = ['--import', './tests/unified-test-environment.mjs'];
 const tests = [
  ['tests/browser-isolation.test.mjs'],
+ ['tests/host-configuration.test.mjs'],
  [...preload, 'tests/workspace-export.test.mjs'],
  ['tests/cloud-mail-provider.test.mjs'],
  ['tests/cloud-email-code-mail.test.mjs'],

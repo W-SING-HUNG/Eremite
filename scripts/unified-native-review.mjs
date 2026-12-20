@@ -2,8 +2,6 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync, renameSync, linkSync, mkdirSync, rmSync } from 'node:fs';
 import { request as httpsRequest } from 'node:https';
 import path from 'node:path';
-import { tmpdir } from 'node:os';
-import { realpath } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
@@ -193,18 +191,6 @@ function deviceProtectionKey() {
   const { replicaKey } = openWindowsDeviceCredential(readFileSync(filename, 'utf8'), scope);
   if (typeof replicaKey !== 'string' || !/^[A-Za-z0-9+/]{43}=$/u.test(replicaKey)) throw Error('native_review_replica_key_invalid');
   return Buffer.from(replicaKey,'base64');
-}
-// Windows may expose the OS temp directory through its 8.3 user-name alias.
-// Use the known long spelling only when both system locations identify the
-// same directory. createScratch still validates every component and length.
-if (product && process.platform === 'win32' && !process.env.EREMITE_TOOL_WORKSPACE_DIR &&
-    /~[0-9]+(?:[\\/]|$)/u.test(tmpdir()) && path.isAbsolute(process.env.LOCALAPPDATA ?? '')) {
-  const systemTemp = path.join(process.env.LOCALAPPDATA, 'Temp');
-  const known = await realpath(systemTemp).catch(() => null);
-  const original = await realpath(tmpdir()).catch(() => null);
-  if (known && original && path.relative(systemTemp, known) === '' && path.relative(original, known) === '') {
-    process.env.EREMITE_TOOL_WORKSPACE_DIR = systemTemp;
-  }
 }
 let nativeToolKey;
 if(product&&!freshProbe&&!account){

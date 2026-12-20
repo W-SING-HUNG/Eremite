@@ -21,6 +21,7 @@ export function FileConverterLauncher({ contextProjectId, readOnly, onRun }: { c
   const [items, setItems] = useState<Option[]>([]); const [folders, setFolders] = useState<Folder[]>([]); const [selected, setSelected] = useState<Option | null>(null);
   const [conversionId, setConversionId] = useState(""); const [folderId, setFolderId] = useState("");
   const profile = defaultProfile(conversionId);
+  const [probeMessage, setProbeMessage] = useState("");
   const [availability, setAvailability] = useState<Availability | null>(null); const [loading, setLoading] = useState(true); const [failed, setFailed] = useState(false);
   const lockedProjectId = contextProjectId ?? selected?.project_id ?? null; const constrainProject = contextProjectId !== null || Boolean(selected);
   const conversionEngine = conversionId.includes("-to-pdf") ? "libreoffice" : /markdown|html/u.test(conversionId) ? "pandoc" : "sharp";
@@ -30,7 +31,15 @@ export function FileConverterLauncher({ contextProjectId, readOnly, onRun }: { c
     setOperationId(crypto.randomUUID());
     const request=native ? native.availability<Availability>(FILE_CONVERTER_TOOL_ID) :
       fetch(`/api/automations/tools/${encodeURIComponent(FILE_CONVERTER_TOOL_ID)}/availability`).then(response=>response.ok?response.json():Promise.reject());
-    void request.then(setAvailability).catch(()=>setAvailability({available:false,engines:[]}));
+    let current = true;
+    setProbeMessage("");
+    setAvailability(null);
+    void request.then(value => { if (current) setAvailability(value); }).catch(error => {
+      if (current) setProbeMessage(error?.code === "native_short_workspace_unavailable"
+        ? "工具暂存目录未通过路径检查。请使用已配置短路径的 Windows 执行设备。"
+        : "未能完成工具可用性检查。请检查执行设备连接后重新打开工具。");
+    });
+    return () => { current = false; };
   }, [native]);
   useEffect(() => {
     const controller = new AbortController(); const timer = window.setTimeout(() => {
@@ -44,6 +53,7 @@ export function FileConverterLauncher({ contextProjectId, readOnly, onRun }: { c
 
   const choose = (item: Option) => { setSelected(item); const next = item.conversions[0] ?? ""; setConversionId(next); setFolderId(item.project_id ? item.folder_id ?? "" : ""); };
   if (readOnly) return <p className="lifecycle-banner">当前专案已归档，不能启动新运行。</p>;
+  if (probeMessage) return <div className="tool-input-state error" role="alert">{probeMessage}</div>;
   if (availability && !availability.available) return <div className="tool-input-state error" role="alert">本地转换组件未通过运行时身份检查，工具暂不可用。</div>;
   return <MutationForm action={native&&workspace?workspace.execute:executeAutomationToolAction} confirmation={native?.mode==="host"?"使用所选文件版本和保存位置，在已配置的工作区执行宿主上处理。":native?"使用当前所选文件版本和保存位置，在已授权的 Windows 设备上运行。":undefined} className="tool-launcher-form" onSuccess={({ objectId, status }) => {
     setOperationId(crypto.randomUUID()); if (status === "failed") { showToast({ title: "文件转换失败", description: "运行记录已保存，可在详情中查看原因。", tone: "error" }); router.refresh(); if(native)onRun(objectId); return; }

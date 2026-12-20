@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { lstat, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,7 @@ import { spawn, execFile } from 'node:child_process';
 import { pipeline } from 'node:stream/promises';
 import { Readable, Transform } from 'node:stream';
 import { fileURLToPath } from 'node:url';
+import { createPrivateDirectory, directory } from '../../scripts/private-directory.mjs';
 import { nativeToolOptions } from './native-tool-options.mjs';
 
 const source=fileURLToPath(new URL('../../',import.meta.url));
@@ -15,18 +16,40 @@ const endpoint='/api/workspace/native-tools';
 const fail=(code,status=409)=>{throw Object.assign(new Error(code),{code,status});};
 const safeCode=error=>/^[A-Za-z][A-Za-z0-9_]{0,79}$/u.test(error?.code??'')?error.code:'native_engine_failed';
 const allowedEnvironment=['SystemRoot','WINDIR','ComSpec','ProgramFiles','ProgramFiles(x86)','ProgramData','LOCALAPPDATA','PATH','PATHEXT'];
-async function createScratch(nominated){
- if(!path.isAbsolute(nominated)||nominated.startsWith('\\\\'))fail('native_short_workspace_unavailable',503);
- const resolved=await realpath(nominated);
- const relative=path.relative(path.resolve(nominated),resolved);
- if(relative&&relative.toLowerCase()!=='.')fail('native_short_workspace_unavailable',503);
- for(let current=resolved;;current=path.dirname(current)){
-  const info=await lstat(current);
-  if(!info.isDirectory()||info.isSymbolicLink())fail('native_short_workspace_unavailable',503);
-  if(path.dirname(current)===current)break;
- }
- if(process.platform==='win32'&&resolved.length+11>58)fail('native_short_workspace_unavailable',503);
- return mkdtemp(path.join(resolved,'ert-'));
+// The Supplier shares this root with its own nested staging hierarchy.
+const maxEnginePath = 58;
+const prefix = 'ert-';
+async function systemTemp() {
+  const temp = tmpdir();
+  if (process.platform === 'win32' && /~[0-9]+(?:[\\/]|$)/u.test(temp) &&
+      path.isAbsolute(process.env.LOCALAPPDATA ?? '')) {
+    const expanded = path.join(process.env.LOCALAPPDATA, 'Temp');
+    if (path.relative(await realpath(temp), expanded) === '') return expanded;
+  }
+  return temp;
+}
+
+async function createScratch(nominated, shortRoot) {
+  try {
+    const primary = directory(nominated ?? await systemTemp());
+    if (process.platform !== 'win32') return await mkdtemp(path.join(primary, prefix));
+    // An exclusive create applies the private ACL before the first job is written.
+    const name = prefix + randomBytes(5).toString('base64url').slice(0, 6);
+    let root = path.join(primary, name);
+    if (root.length > maxEnginePath) {
+      const candidates = shortRoot === undefined ? [await systemTemp(), process.env.LOCALAPPDATA] : [shortRoot];
+      for (const candidate of candidates) {
+        if (!candidate || path.join(candidate, name).length > maxEnginePath) continue;
+        root = path.join(directory(candidate), name);
+        break;
+      }
+    }
+    if (root.length > maxEnginePath) fail('native_short_workspace_unavailable', 503);
+    createPrivateDirectory(root);
+    return directory(root);
+  } catch {
+    fail('native_short_workspace_unavailable', 503);
+  }
 }
 async function deleteOwned(child,parent,prefix){
  const actual=await realpath(child).catch(()=>null);
@@ -68,15 +91,26 @@ async function manifest(root,work,request,limit,signal){
 }
 
 /** Keep the existing native Supplier Core staging and execution common to both transports. */
-export function createNativeEngine({scratch = process.env.EREMITE_TOOL_WORKSPACE_DIR ?? tmpdir()}={}) {
+export function createNativeEngine({
+ scratch = process.env.EREMITE_TOOL_WORKSPACE_DIR,
+ shortRoot = process.env.EREMITE_TOOL_SHORT_ROOT,
+} = {}) {
  let workspaceRoot, probe, expires=0;
+ function ready() {
+  if (!workspaceRoot) {
+   workspaceRoot = createScratch(scratch, shortRoot);
+   workspaceRoot.catch(() => { workspaceRoot = undefined; });
+  }
+  return workspaceRoot;
+ }
  async function withFiles(job) {
-  const root=await (workspaceRoot??=createScratch(scratch));
+  const root=await ready();
   const work=await mkdtemp(path.join(root,'job-'));
   try { return await job(root,work); }
   finally { await deleteOwned(work,root,'job-'); }
  }
  return Object.freeze({
+  async prepare() { await ready(); },
   availability(){
    if(!probe||expires<=Date.now()){
     expires=Date.now()+60_000;
@@ -112,7 +146,7 @@ export function createNativeEngine({scratch = process.env.EREMITE_TOOL_WORKSPACE
   async close(){
    await Promise.allSettled([probe]);
    const root=await workspaceRoot?.catch(()=>null);
-   if(root)await deleteOwned(root,path.dirname(root),'ert-');
+   if(root)await deleteOwned(root,path.dirname(root),prefix);
   },
  });
 }

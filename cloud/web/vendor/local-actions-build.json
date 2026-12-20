@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "sha256": "3c4f07e82166c9b26fc72664d9303a174f00bcf5a97ec028df75e7bf4ef2ecb1",
+  "sha256": "4303d5fbdf4acae5d24f179340cc92fde964b145d0958e7aacf0416d709ef9c3",
   "licenseSha256": "1e7290b35280a048667bbf0ebabac1c7fd52a75300e8b2946ac165715997f2bc",
   "sources": {
     "cloud/sync/native-tool-options.mjs": "f0237ff928693be4b27f20b26d88b85512fec5a444d5ae59e5f805e65aa710d0",
@@ -9,7 +9,7 @@
     "cloud/web/local-actions/navigation.tsx": "6cb40a78821c38deff2ebf4d7428e28d3aa4bc331f07b0f62192f43682fac36c",
     "cloud/web/local-actions/quick-viewer.tsx": "f979ed434b80b15ec8990b0d7c3560bda70c4aaf76c509a664011e38a3a2c84f",
     "cloud/web/local-actions/workspace-tool-ui-registry.tsx": "8a6f7ece30cbed11c5a74bd37787ca541596599c7b4b50ea3d5675f6f319ab8a",
-    "package-lock.json": "0f71f7b8a7e9d1838869c785bcebeec633c4180396fda4bf61ba26a90f5a4257",
+    "package-lock.json": "e130d0021df95b652493f1916dab52d963fa8ae62da4a31c426245b2322329f1",
     "scripts/build-local-actions.mjs": "67ad2a6c97f15539088c9972ef9c54b198359cce044553dea0547a686142723b",
     "scripts/local-actions-loader.cjs": "ab073c5a11a9cdbdaa115397039f7b7749125fd02197042dd4186fbb08ccbb07",
     "src/app/_components/action/action-create-dialog.tsx": "2173b7d5164406eca37b53881d5048175c4061aeac724cef1cab757e4627a16a",
@@ -22,7 +22,7 @@
     "src/app/_components/actions-workspace.tsx": "93353b717560508e116ee48ae1ff995e9afd1def94dc2551aafd1f55dc6ed561",
     "src/app/_components/automations-workspace.tsx": "8fb043a25327be2c440361d719d1df3cffe22ddcd9cd77ab3160a0769a42c901",
     "src/app/_components/automations/content-to-action-drafts-launcher.tsx": "3b8e8197529eed2d41362068d59fe3e318c37dacb2d4e01206e2d357ccbead50",
-    "src/app/_components/automations/file-converter-launcher.tsx": "4c8e14e80106727ad24451e3c94e32cb77a072f42b2c8726884172730338f30e",
+    "src/app/_components/automations/file-converter-launcher.tsx": "982cb0bc0125b608a57f104325875eb9ffffbd325bd28d2b4056e7fb12a5cb6a",
     "src/app/_components/automations/file-converter-result-renderer.tsx": "210450d2e5ec935101b7f99336100c3c590c8dded5d6a1163d3a0dc5db179b1a",
     "src/app/_components/automations/pdf-tools-launcher.tsx": "890d86ce31335eb19d9c8c69132a0521da0434ec7827c270a00a611081a9b561",
     "src/app/_components/automations/pdf-tools-result-renderer.tsx": "6a6efa643621bcf01db725bb3c62da08b2ef1677acb8f9449c9d69cdd27b8b23",

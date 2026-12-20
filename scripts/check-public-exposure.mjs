@@ -49,6 +49,12 @@ export function checkPublicExposure({ cwd = process.cwd(), staged = false, textF
 }
 
 function main(args) {
+  const root = spawnSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8", windowsHide: true });
+  if (root.status !== 0 || path.resolve(root.stdout.trim()) !== process.cwd()) {
+    console.error("Run the delivery check from the root of a complete Git clone. For a source ZIP, run npm run check:source.");
+    process.exitCode = 1;
+    return;
+  }
   checkBaseline(args);
   const options = { textFiles: [], extraFiles: [] };
   for (let index = 0; index < args.length; index++) {

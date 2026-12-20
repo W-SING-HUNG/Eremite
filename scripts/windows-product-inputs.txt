@@ -44,6 +44,7 @@ scripts/cloud-recovery.mjs
 scripts/cloud-restore-access.mjs
 scripts/cloud-review-proxy.mjs
 scripts/cloud-review.mjs
+scripts/private-directory.mjs
 scripts/cloud-start.mjs
 scripts/file-maintenance.mjs
 scripts/local-actions-loader.cjs

@@ -5,7 +5,7 @@
 <h1 align="center">From a note to the next action</h1>
 
 <p align="center">
-  Eremite 2.0 is a personal workspace for files, links and tasks. Keep the source within reach as you move between devices.
+  Eremite 2.0.1 is a personal workspace for files, links and tasks. Keep the source within reach as you move between devices.
 </p>
 
 <p align="center">
@@ -166,6 +166,8 @@ npm.cmd ci
 npm.cmd ci --prefix cloud --ignore-scripts
 npm.cmd run build
 ```
+
+**Run a temporary service**　`npm.cmd run dev` starts a local HTTPS session with a test mailbox. Type `stop` to end the session and remove its data. [Development workflow](docs/start.md)
 
 **Explore the sample workspace**　Follow the [setup guide](docs/start.md) to prepare WSL 2 and WSLg. The sample includes eight items. Search for 摄影课程 and switch between the actions and materials in the course project.
 

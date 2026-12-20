@@ -3,6 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
+import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { File } from "node:buffer";
@@ -47,6 +48,8 @@ try {
   await mkdir(loadFailedPath);
 
   const sessionId = randomUUID();
+  const expiredSessionId = randomUUID();
+  databaseModule.db().prepare("INSERT INTO sessions (id, expires_at, created_at) VALUES (?, ?, ?)").run(expiredSessionId, new Date(Date.now() - 60_000).toISOString(), new Date().toISOString());
   databaseModule.db().prepare("INSERT INTO sessions (id, expires_at, created_at) VALUES (?, ?, ?)").run(sessionId, new Date(Date.now() + 60_000).toISOString(), new Date().toISOString());
   databaseModule.db().close();
   databaseModule = undefined;
@@ -211,7 +214,51 @@ try {
 
   const legacy = await fetch(`${baseUrl}/files/${pdfId}`, { headers: auth, redirect: "manual" });
   assert.equal(legacy.status, 307);
-  assert.equal(new URL(legacy.headers.get("location"), baseUrl).pathname, `/viewer/${pdfId}`);
+  assert.notEqual(port, 3000, "redirect regression must exercise a non-default port");
+  const viewerLocation = `/viewer/${pdfId}`;
+  assert.equal(legacy.headers.get("location"), viewerLocation);
+  assert.equal(new URL(legacy.headers.get("location"), baseUrl).href, `${baseUrl}${viewerLocation}`);
+  const followedLegacy = await fetch(`${baseUrl}/files/${pdfId}`, { headers: auth });
+  assert.equal(followedLegacy.status, 200);
+  assert.equal(followedLegacy.url, `${baseUrl}${viewerLocation}`);
+  for (const headers of [{}, { cookie: "eremite_session=invalid" }, { cookie: `eremite_session=${expiredSessionId}` }]) {
+    const denied = await fetch(`${baseUrl}/files/${pdfId}`, { headers, redirect: "manual" });
+    assert.equal(denied.status, 401);
+    assert.equal(denied.headers.get("location"), null);
+  }
+  // Both supported spellings retain their exact origin on the launcher's port.
+  for (const host of ['127.0.0.1', 'localhost']) {
+    const authority = host + ':' + port;
+    const headers = { host: authority, 'x-forwarded-host': authority, 'x-forwarded-port': String(port), 'x-forwarded-proto': 'http' };
+    const redirected = await rawLoopbackGet(port, '/files/' + pdfId, { ...auth, ...headers });
+    assert.equal(redirected.status, 307);
+    assert.equal(redirected.location, viewerLocation);
+    assert.equal(new URL(redirected.location, 'http://' + authority).href, 'http://' + authority + viewerLocation);
+    const denied = await rawLoopbackGet(port, '/files/' + pdfId, headers);
+    assert.equal(denied.status, 401);
+    assert.equal(denied.location, undefined);
+  }
+  // The proxy rejects inconsistent authorities before session lookup or routing.
+  // Send raw headers over loopback; never resolve or connect to these synthetic Hosts.
+  for (const headers of [
+    { origin: "https://example.invalid" },
+    { "x-forwarded-port": "3000" },
+    { host: "example.invalid" },
+    { host: "127.0.0.1:3000" },
+    { host: "127.0.0.1@example.invalid" },
+    { host: "127.0.0.1,example.invalid" },
+    { "x-forwarded-host": "example.invalid", "x-forwarded-port": "443" },
+    { "x-forwarded-proto": "https" },
+    { host: "example.invalid", "x-forwarded-host": "example.invalid", "x-forwarded-proto": "https", "x-forwarded-port": "443" },
+    { forwarded: "for=192.0.2.1;host=example.invalid;proto=https" },
+  ]) {
+    for (const session of [auth, {}]) {
+      const blocked = await rawLoopbackGet(port, '/files/' + pdfId, { ...session, ...headers });
+      assert.equal(blocked.status, 403, 'invalid authority must be rejected before authentication');
+      assert.equal(blocked.location, undefined, 'a rejected request must not redirect');
+      assert.equal(blocked.cacheControl, 'no-store');
+    }
+  }
   assert.equal((await fetch(`${baseUrl}/viewer/${pdfId}`, { redirect: "manual" })).status, 307);
   const viewerPage = await fetch(`${baseUrl}/viewer/${pdfId}`, { headers: auth });
   assert.equal(viewerPage.status, 200);
@@ -261,6 +308,19 @@ function assertSecurityHeaders(response, disposition, contentType) {
 
 function pickDescriptor(descriptor) {
   return { kind: descriptor.kind, availability: descriptor.availability };
+}
+
+function rawLoopbackGet(port, pathname, headers) {
+  return new Promise((resolve, reject) => {
+    const request = httpRequest({ hostname: "127.0.0.1", port, path: pathname, headers }, (response) => {
+      response.resume();
+      response.on("end", () => resolve({ status: response.statusCode, location: response.headers.location, cacheControl: response.headers['cache-control'] }));
+      response.on("error", reject);
+    });
+    request.on("error", reject);
+    request.setTimeout(10_000, () => request.destroy(new Error("Loopback HTTP request timed out")));
+    request.end();
+  });
 }
 
 async function reservePort() {
